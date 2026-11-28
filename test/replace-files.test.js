@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { link, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -163,4 +163,129 @@ test('a file already at the new file\'s name is not made, and the cleanup doesn\
   assert.equal(await readFile(taken, 'utf8'), 'not ours');
   // a.png's new file was made and is removed: the folder holds what it held before.
   assert.deepEqual(await listed(join(root, 'pictures')), [`b.png.${process.pid}.tmp`]);
+});
+
+test('a write that fails halfway leaves no partial file, and every path stays as it was', async (t) => {
+  const { root, files } = await place(t);
+  await writeFile(join(root, 'pictures', 'a.png'), 'old a');
+  // b.png's new file gets half its bytes, then the disk is full.
+  const halfThenFull = async (handle, bytes, path) => {
+    if (!path.endsWith('b.png')) {
+      await handle.writeFile(bytes);
+      return;
+    }
+    await handle.write(bytes.subarray(0, 3));
+    throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+  };
+  await assert.rejects(replaceFiles(files(['a.png', 'b.png']), { write: halfThenFull }), (error) => {
+    assert.equal(error.message, 'ENOSPC: no space left on device', 'the write error, with no path left alone');
+    return true;
+  });
+  assert.deepEqual(await listed(join(root, 'pictures')), ['a.png']);
+  assert.equal(await readFile(join(root, 'pictures', 'a.png'), 'utf8'), 'old a');
+  // The same process can run again: no new file is left at its name.
+  await replaceFiles(files(['a.png', 'b.png']));
+  assert.equal(await readFile(join(root, 'pictures', 'b.png'), 'utf8'), 'new b.png');
+});
+
+test('a rename that moved the file and then threw is put back like any other', async (t) => {
+  const { root, files } = await place(t);
+  await writeFile(join(root, 'pictures', 'a.png'), 'old a');
+  const moveThenThrow = async (from, to) => {
+    await rename(from, to);
+    throw new Error('rename reported a failure');
+  };
+  await assert.rejects(replaceFiles(files(['a.png', 'b.png']), { rename: moveThenThrow }), { message: 'rename reported a failure' });
+  assert.equal(await readFile(join(root, 'pictures', 'a.png'), 'utf8'), 'old a');
+  assert.deepEqual(await listed(join(root, 'pictures')), ['a.png']);
+});
+
+test('a put-back brings back the old file\'s mode as well as its bytes', async (t) => {
+  const { root, files } = await place(t);
+  const a = join(root, 'pictures', 'a.png');
+  await writeFile(a, 'old a');
+  await chmod(a, 0o600);
+  let calls = 0;
+  const failSecond = async (from, to) => {
+    calls += 1;
+    if (calls === 2) throw new Error('rename failed');
+    await rename(from, to);
+  };
+  await assert.rejects(replaceFiles(files(['a.png', 'b.png']), { rename: failSecond }), { message: 'rename failed' });
+  assert.equal(await readFile(a, 'utf8'), 'old a');
+  assert.equal((await stat(a)).mode & 0o777, 0o600);
+  assert.deepEqual(await listed(join(root, 'pictures')), ['a.png']);
+});
+
+test('a put-back whose write fails names the path, and leaves no partial file', async (t) => {
+  const { root, files } = await place(t);
+  await writeFile(join(root, 'pictures', 'a.png'), 'old a');
+  let renames = 0;
+  const failSecond = async (from, to) => {
+    renames += 1;
+    if (renames === 2) throw new Error('rename failed');
+    await rename(from, to);
+  };
+  // The first two writes are the new files. The third is the put-back of a.png, and the disk is full by then.
+  let writes = 0;
+  const thirdFails = async (handle, bytes) => {
+    writes += 1;
+    if (writes === 3) {
+      await handle.write(Buffer.from('ol'));
+      throw new Error('ENOSPC: no space left on device');
+    }
+    await handle.writeFile(bytes);
+  };
+  const error = await replaceFiles(files(['a.png', 'b.png']), { rename: failSecond, write: thirdFails }).catch((caught) => caught);
+  assert.match(error.message, /^rename failed\. The undo left these paths alone: .*pictures\/a\.png \(ENOSPC: no space left on device\)$/);
+  // a.png holds the new picture, as the error says. Neither new file nor the partial put-back is left beside it.
+  assert.equal(await readFile(join(root, 'pictures', 'a.png'), 'utf8'), 'new a.png');
+  assert.deepEqual(await listed(join(root, 'pictures')), ['a.png']);
+});
+
+test('the old file is read without following a symlink swapped in at its path', async (t) => {
+  const { root, outside, files } = await place(t);
+  const secret = join(outside, 'secret.png');
+  await writeFile(secret, 'outside bytes');
+  await writeFile(join(root, 'pictures', 'a.png'), 'old a');
+  // After the first check, a.png is swapped for a symlink to a file outside.
+  const swap = async () => {
+    await rm(join(root, 'pictures', 'a.png'));
+    await symlink(secret, join(root, 'pictures', 'a.png'));
+  };
+  await assert.rejects(replaceFiles(files(['a.png']), { beforeRead: swap }), { code: 'ELOOP' });
+  assert.equal(await readFile(secret, 'utf8'), 'outside bytes');
+  assert.deepEqual(await listed(join(root, 'pictures')), ['a.png']);
+});
+
+test('a file that fails to close keeps the run\'s own error, and after a whole run the error says every file is in place', async (t) => {
+  await t.test('on a failed run', async (t2) => {
+    const { root, files } = await place(t2);
+    await writeFile(join(root, 'pictures', 'a.png'), 'old a');
+    const failAll = async () => {
+      throw new Error('rename failed');
+    };
+    const closeFails = async (handle) => {
+      await handle.close();
+      throw new Error('EIO: i/o error, close');
+    };
+    const error = await replaceFiles(files(['a.png']), { rename: failAll, close: closeFails }).catch((caught) => caught);
+    assert.match(error.message, /^rename failed\. These files did not close, which changed nothing on disk: .*a\.png\.\d+\.tmp \(EIO: i\/o error, close\)$/);
+    assert.equal(error.cause.message, 'rename failed');
+    assert.equal(await readFile(join(root, 'pictures', 'a.png'), 'utf8'), 'old a');
+    assert.deepEqual(await listed(join(root, 'pictures')), ['a.png']);
+  });
+  // After every rename, a close fails: the new files are whole on disk, and the error names the paths and says so.
+  await t.test('after every file is renamed into place', async (t2) => {
+    const { root, files } = await place(t2);
+    const closeFails = async (handle) => {
+      await handle.close();
+      throw new Error('EIO: i/o error, close');
+    };
+    const error = await replaceFiles(files(['a.png', 'b.png']), { close: closeFails }).catch((caught) => caught);
+    assert.match(error.message, /^Every file was written and renamed into place \(.*pictures\/a\.png, .*pictures\/b\.png\), but these did not close, which changed nothing on disk: /);
+    assert.equal(await readFile(join(root, 'pictures', 'a.png'), 'utf8'), 'new a.png');
+    assert.equal(await readFile(join(root, 'pictures', 'b.png'), 'utf8'), 'new b.png');
+    assert.deepEqual(await listed(join(root, 'pictures')), ['a.png', 'b.png']);
+  });
 });
