@@ -6,6 +6,7 @@ import {
   MINI_PREVIEW_NAME,
   SHOWN_BELOW,
   WIDE_PAGE,
+  focusAfterMiniPreview,
   miniPreviewShown,
   scrollBackBehavior,
   shareOnScreen,
@@ -47,26 +48,68 @@ test('the share of the big picture on screen', () => {
 test('a picture not laid out yet counts as on screen, so the small preview waits', () => {
   assert.equal(shareOnScreen({ top: 0, left: 0, width: 0, height: 0 }, phone), 1);
   assert.equal(shareOnScreen({ top: -500, left: 0, width: 300, height: 0 }, phone), 1);
-  assert.equal(miniPreviewShown({ pageWidth: 390, share: shareOnScreen({ top: 0, left: 0, width: 0, height: 0 }, phone) }), false);
+  const share = shareOnScreen({ top: 0, left: 0, width: 0, height: 0 }, phone);
+  assert.equal(miniPreviewShown({ pageWidth: 390, share, hasPicture: true }), false);
 });
 
 test('under 900 px it shows once less than half of the big picture is on screen, and goes at half', () => {
   assert.equal(WIDE_PAGE, 900);
   assert.equal(SHOWN_BELOW, 0.5);
-  assert.equal(miniPreviewShown({ pageWidth: 390, share: 1 }), false);
-  assert.equal(miniPreviewShown({ pageWidth: 390, share: 0.5 }), false, 'exactly half is back on screen');
-  assert.equal(miniPreviewShown({ pageWidth: 390, share: 0.4999 }), true);
-  assert.equal(miniPreviewShown({ pageWidth: 390, share: 0 }), true);
-  assert.equal(miniPreviewShown({ pageWidth: 899, share: 0 }), true);
+  const hasPicture = true;
+  assert.equal(miniPreviewShown({ pageWidth: 390, share: 1, hasPicture }), false);
+  assert.equal(miniPreviewShown({ pageWidth: 390, share: 0.5, hasPicture }), false, 'exactly half is back on screen');
+  assert.equal(miniPreviewShown({ pageWidth: 390, share: 0.4999, hasPicture }), true);
+  assert.equal(miniPreviewShown({ pageWidth: 390, share: 0, hasPicture }), true);
+  assert.equal(miniPreviewShown({ pageWidth: 899, share: 0, hasPicture }), true);
   // Scrolling down and back up again.
-  const shown = [100, -100, -151, -300, -149, 0].map((top) => miniPreviewShown({ pageWidth: 390, share: shareOnScreen(picture(top), phone) }));
+  const shown = [100, -100, -151, -300, -149, 0].map((top) =>
+    miniPreviewShown({ pageWidth: 390, share: shareOnScreen(picture(top), phone), hasPicture }),
+  );
   assert.deepEqual(shown, [false, false, true, true, false, false]);
 });
 
 test('it never shows on a page 900 px wide or more', () => {
   for (const pageWidth of [900, 901, 1366, 2560]) {
-    for (const share of [0, 0.25, 0.49, 0.5, 1]) assert.equal(miniPreviewShown({ pageWidth, share }), false, `${pageWidth} ${share}`);
+    for (const share of [0, 0.25, 0.49, 0.5, 1]) {
+      assert.equal(miniPreviewShown({ pageWidth, share, hasPicture: true }), false, `${pageWidth} ${share}`);
+    }
   }
+});
+
+test('it never shows empty: not while a style loads, nor after one failed to load', () => {
+  for (const share of [0, 0.25, 0.49]) assert.equal(miniPreviewShown({ pageWidth: 390, share, hasPicture: false }), false);
+  const js = read('web/builder.js');
+  return js.then((source) => {
+    // Clearing the preview empties the small one and looks again, so it goes without a scroll.
+    assert.match(
+      source,
+      /miniCanvasEl\.getContext\('2d'\)\.clearRect\(0, 0, miniCanvasEl\.width, miniCanvasEl\.height\);\n\s*miniHasPicture = false;\n\s*updateMiniPreview\(\);/,
+    );
+    // clearStyle clears the preview, on a switch and after a failed load.
+    assert.match(source, /function clearStyle\(\) \{[^}]*clearPreview\(\);/);
+    // A finished picture fills it and looks again, so it comes back without a scroll.
+    assert.match(source, /putPicture\(miniCanvasEl, picture\);\n\s*miniHasPicture = true;\n\s*updateMiniPreview\(\);/);
+    assert.match(source, /miniPreviewShown\(\{ pageWidth: window\.innerWidth, share, hasPicture: miniHasPicture \}\)/);
+  });
+});
+
+test('when it goes while it has the focus, the focus goes to the preview section', async () => {
+  assert.equal(focusAfterMiniPreview({ shown: false, hadFocus: true }), 'preview');
+  assert.equal(focusAfterMiniPreview({ shown: false, hadFocus: false }), null);
+  assert.equal(focusAfterMiniPreview({ shown: true, hadFocus: true }), null);
+  assert.equal(focusAfterMiniPreview({ shown: true, hadFocus: false }), null);
+  const js = await read('web/builder.js');
+  // The focus moves before the button turns inert, and on each look: a scroll, a resize, a style switch.
+  assert.match(
+    js,
+    /const hadFocus = document\.activeElement === miniPreviewEl;\n\s*if \(focusAfterMiniPreview\(\{ shown, hadFocus \}\) === 'preview'\) stageColumnEl\.focus\(\{ preventScroll: true \}\);\n\s*miniPreviewEl\.classList\.toggle\('shown', shown\);\n\s*miniPreviewEl\.inert = !shown;/,
+  );
+});
+
+test('the preview section shows the page focus ring when the focus lands on it', async () => {
+  const css = plain(await read('web/builder.css'));
+  assert.doesNotMatch(css, /\.stage-column:focus\b/, 'no rule takes the ring off the section');
+  assert.match(css, /:focus-visible \{\s*outline: 3px solid var\(--ink\);/);
 });
 
 test('tapping it scrolls smoothly, and in one jump with reduced motion on', () => {
@@ -76,10 +119,11 @@ test('tapping it scrolls smoothly, and in one jump with reduced motion on', () =
 
 test('the page shows the small preview from src/mini-preview.js, with the picture the big preview shows', async () => {
   const js = await read('web/builder.js');
-  assert.match(js, /import \{ MINI_PREVIEW_NAME, miniPreviewShown, scrollBackBehavior, shareOnScreen \} from '\.\.\/src\/mini-preview\.js';/);
+  assert.match(js, /import \{[^}]*\bminiPreviewShown,[^}]*\bshareOnScreen,?\s*\} from '\.\.\/src\/mini-preview\.js';/);
   // The share is read from the big picture's box and the screen, and the width is the one the media queries see.
   assert.match(js, /const share = shareOnScreen\(previewEl\.getBoundingClientRect\(\), screen\);/);
-  assert.match(js, /miniPreviewEl\.classList\.toggle\('shown', miniPreviewShown\(\{ pageWidth: window\.innerWidth, share \}\)\);/);
+  assert.match(js, /const shown = miniPreviewShown\(\{ pageWidth: window\.innerWidth, share, hasPicture: miniHasPicture \}\);/);
+  assert.match(js, /miniPreviewEl\.classList\.toggle\('shown', shown\);/);
   assert.match(js, /window\.addEventListener\('scroll', scheduleMiniPreview, \{ passive: true \}\);/);
   assert.match(js, /window\.addEventListener\('resize', scheduleMiniPreview\);/);
   // The finished picture goes into it after each render. Nothing is composited for it.
@@ -94,8 +138,9 @@ test('the page shows the small preview from src/mini-preview.js, with the pictur
 test('it is a button with a name that scrolls back to the big preview', async () => {
   assert.equal(MINI_PREVIEW_NAME, 'Back to the preview');
   const html = await read('web/index.html');
-  const button = /<button type="button" id="mini-preview" class="mini-preview">\s*<canvas id="mini-canvas"[^>]*aria-hidden="true"><\/canvas>\s*<\/button>/.exec(html);
-  assert.ok(button, 'a button holding a canvas a screen reader skips');
+  const button = /<button type="button" id="mini-preview" class="mini-preview" inert>\s*<canvas id="mini-canvas"[^>]*aria-hidden="true"><\/canvas>\s*<\/button>/.exec(html);
+  // Inert until the page shows it, so the keyboard doesn't reach it before the script runs.
+  assert.ok(button, 'an inert button holding a canvas a screen reader skips');
   // Outside the form, so it is not one of its controls.
   assert.ok(html.indexOf('id="mini-preview"') > html.indexOf('</form>'));
   assert.match(html, /<section class="stage-column" aria-label="Preview" tabindex="-1">/);

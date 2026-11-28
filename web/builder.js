@@ -30,7 +30,13 @@ import { NAME, pageTitle } from '../src/brand.js';
 import { compositeLayers } from '../src/composite.js';
 import { pictureToSave, planDownload, sizePicker, sizePickerShown } from '../src/download.js';
 import { LOCAL_STYLES_PREFIX, isPixelArt, mayLoadLocalStyles, mergeStyleLists } from '../src/local-styles.js';
-import { MINI_PREVIEW_NAME, miniPreviewShown, scrollBackBehavior, shareOnScreen } from '../src/mini-preview.js';
+import {
+  MINI_PREVIEW_NAME,
+  focusAfterMiniPreview,
+  miniPreviewShown,
+  scrollBackBehavior,
+  shareOnScreen,
+} from '../src/mini-preview.js';
 
 import {
   comingSoonEntries,
@@ -101,22 +107,33 @@ function putPicture(canvasEl, picture) {
   canvasEl.getContext('2d').putImageData(new ImageData(picture.data, picture.width, picture.height), 0, 0);
 }
 
-/** Empty the preview and the small preview. */
+/** Whether a finished picture is in the small preview. clearPreview empties it and a render fills it. */
+let miniHasPicture = false;
+
+/** Empty the preview and the small preview, and take the small preview off screen. */
 function clearPreview() {
   previewEl.getContext('2d').clearRect(0, 0, previewEl.width, previewEl.height);
   miniCanvasEl.getContext('2d').clearRect(0, 0, miniCanvasEl.width, miniCanvasEl.height);
+  miniHasPicture = false;
+  updateMiniPreview();
 }
 
 /**
  * Show the small preview while miniPreviewShown in src/mini-preview.js says
  * so. It is pinned to the screen, so nothing else on the page moves.
- * web/builder.css slides it in and out with the shown class, and keeps it
- * out of reach of the keyboard and a screen reader while it is gone.
+ * web/builder.css slides it in and out with the shown class. While it is
+ * gone, its slide out included, it is inert, so the keyboard, a tap and a
+ * screen reader don't reach it. When it had the focus, the focus goes to
+ * the preview's section first (focusAfterMiniPreview).
  */
 function updateMiniPreview() {
   const screen = { width: window.innerWidth, height: window.innerHeight };
   const share = shareOnScreen(previewEl.getBoundingClientRect(), screen);
-  miniPreviewEl.classList.toggle('shown', miniPreviewShown({ pageWidth: window.innerWidth, share }));
+  const shown = miniPreviewShown({ pageWidth: window.innerWidth, share, hasPicture: miniHasPicture });
+  const hadFocus = document.activeElement === miniPreviewEl;
+  if (focusAfterMiniPreview({ shown, hadFocus }) === 'preview') stageColumnEl.focus({ preventScroll: true });
+  miniPreviewEl.classList.toggle('shown', shown);
+  miniPreviewEl.inert = !shown;
 }
 
 /** Look again once a frame at most, on each scroll and resize. */
@@ -518,6 +535,8 @@ function createRenderer(manifest, baseUrl, isOnScreen) {
       putPicture(previewEl, picture);
       // The small preview gets the same finished picture. The browser scales it down, and nothing is stacked again.
       putPicture(miniCanvasEl, picture);
+      miniHasPicture = true;
+      updateMiniPreview();
       setFinished(picture);
       if (settle) replay(stageCardEl, 'settle');
       setStatus('');

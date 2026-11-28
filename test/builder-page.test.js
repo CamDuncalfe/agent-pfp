@@ -449,7 +449,7 @@ test('the preview and the download draw every picked layer, and only the thumbna
   assert.match(js, /const rasters = await Promise\.all\(layers\.map\(\(\{ option \}\) => layerCache\.get\(option\.src\)\)\);/);
   assert.match(
     js,
-    /const picture = compositeLayers\(width, height, rasters\);\n\s*putPicture\(previewEl, picture\);\n(?:\s*\/\/.*\n)?\s*putPicture\(miniCanvasEl, picture\);\n\s*setFinished\(picture\);/,
+    /const picture = compositeLayers\(width, height, rasters\);\n\s*putPicture\(previewEl, picture\);\n(?:\s*\/\/.*\n)?\s*putPicture\(miniCanvasEl, picture\);\n\s*miniHasPicture = true;\n\s*updateMiniPreview\(\);\n\s*setFinished\(picture\);/,
   );
   assert.match(js, /if \(!plan\.scaled\) return previewEl;\n\s*const picture = pictureToSave\(finished, plan\);/);
   // The page never filters layers by over. That is drawThumbnail's job, in the worker.

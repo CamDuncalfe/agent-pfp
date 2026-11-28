@@ -1146,8 +1146,10 @@ label.tile:not(.swatch):has(input:focus-visible) {
  * 4 px ring of paper around it and its shadow, so it stands apart from
  * whatever scrolls under it. It is fixed to the screen, so nothing else
  * moves when it comes or goes. While it is gone it waits above the top of
- * the screen, hidden, so the keyboard and a screen reader don't reach it,
- * and it slides down from there. With reduced motion on, the rule at the
+ * the screen, hidden, and it slides down from there. web/builder.js makes
+ * it inert as soon as it starts to go, so the keyboard, a tap and a screen
+ * reader don't reach it while it slides out. When the focus moves from it
+ * to the preview's section, that section gets the page's focus ring. With reduced motion on, the rule at the
  * end turns the slide off, so it appears and goes in place.
  */
 .mini-preview {
@@ -1200,11 +1202,6 @@ label.tile:not(.swatch):has(input:focus-visible) {
 
 #mini-canvas.pixel-art {
   image-rendering: pixelated;
-}
-
-/* The small preview hands the focus to the preview's section, which is no control of its own. */
-.stage-column:focus {
-  outline: none;
 }
 
 @media (min-width: 900px) {

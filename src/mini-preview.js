@@ -35,13 +35,31 @@ export function shareOnScreen(box, screen) {
 
 /**
  * Whether the small preview shows: on a page under WIDE_PAGE px wide, while
- * less than half of the big picture is on screen. At exactly half it is gone.
- * @param {{ pageWidth: number, share: number }} state pageWidth is the width the page's media queries see, and
- *   share is the part of the big picture on screen (shareOnScreen)
+ * less than half of the big picture is on screen and a finished picture is
+ * in it. At exactly half it is gone. While a style loads and after one
+ * failed to load, the small preview is empty, so it is gone too. A redraw
+ * after a pick keeps the last picture until the next is drawn, so the
+ * small preview stays through it.
+ * @param {{ pageWidth: number, share: number, hasPicture: boolean }} state pageWidth is the width the page's media
+ *   queries see, share is the part of the big picture on screen (shareOnScreen), and hasPicture is whether a
+ *   finished picture is in the small preview
  * @returns {boolean}
  */
-export function miniPreviewShown({ pageWidth, share }) {
-  return pageWidth < WIDE_PAGE && share < SHOWN_BELOW;
+export function miniPreviewShown({ pageWidth, share, hasPicture }) {
+  return hasPicture && pageWidth < WIDE_PAGE && share < SHOWN_BELOW;
+}
+
+/**
+ * Where the focus goes when the small preview goes away: to the preview's
+ * section when the small preview had the focus, so a keyboard user doesn't
+ * lose their place. It goes after a tap, a scroll, a resize or a style
+ * switch. Otherwise the focus stays where it is.
+ * @param {{ shown: boolean, hadFocus: boolean }} state shown is whether the small preview shows now, and hadFocus
+ *   whether it has the focus
+ * @returns {'preview' | null}
+ */
+export function focusAfterMiniPreview({ shown, hadFocus }) {
+  return !shown && hadFocus ? 'preview' : null;
 }
 
 /**
