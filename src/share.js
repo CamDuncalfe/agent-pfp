@@ -85,12 +85,13 @@ export function pickSelection(pick, manifest, where) {
 }
 
 /**
- * The finished picture of a selection at canvas size.
+ * The finished picture of a selection at canvas size, stacked with
+ * compositeLayers as the builder stacks it.
  * @param {Manifest} manifest
  * @param {Record<string, string | null>} selection
  * @param {(option: Option) => Promise<Raster>} loadLayer
  */
-async function finishedPicture(manifest, selection, loadLayer) {
+export async function finishedPicture(manifest, selection, loadLayer) {
   const layers = await Promise.all(resolveSelection(manifest, selection).map(({ option }) => loadLayer(option)));
   return compositeLayers(manifest.canvas.width, manifest.canvas.height, layers);
 }
@@ -132,6 +133,20 @@ export async function drawCard(openStyle, picks = CARD_PICKS) {
 }
 
 /**
+ * The icon's selection: the style's opening picture with nothing in the
+ * groups ICON.without names. Throws when the style lacks one of them.
+ * @param {Manifest} manifest the manifest of ICON.style
+ */
+export function iconSelection(manifest) {
+  const selection = defaultSelection(manifest);
+  for (const group of ICON.without) {
+    if (!Object.hasOwn(selection, group)) throw new Error(`the icon's style "${ICON.style}" has no group "${group}"`);
+    selection[group] = null;
+  }
+  return selection;
+}
+
+/**
  * Draw the browser icons: the alien's opening picture with nothing in the
  * groups ICON.without names, cut to ICON.square and scaled to each size.
  * @param {OpenStyle} openStyle
@@ -139,11 +154,7 @@ export async function drawCard(openStyle, picks = CARD_PICKS) {
  */
 export async function drawIcons(openStyle) {
   const { manifest, loadLayer } = await openStyle(ICON.style);
-  const selection = defaultSelection(manifest);
-  for (const group of ICON.without) {
-    if (!Object.hasOwn(selection, group)) throw new Error(`the icon's style "${ICON.style}" has no group "${group}"`);
-    selection[group] = null;
-  }
+  const selection = iconSelection(manifest);
   const { x, y, size } = ICON.square;
   const square = { x, y, width: size, height: size };
   if (

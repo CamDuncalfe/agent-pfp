@@ -6,13 +6,47 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { REDIRECT_PAGE, buildSite } from '../bin/build-site.js';
-import { makeShareImages, writeShareImages } from '../bin/make-share-images.js';
+import { makeShareImages, styleReader, writeShareImages } from '../bin/make-share-images.js';
 import { CARD, CARD_PICKS, DESCRIPTION, ICON, SHARE_TITLE, SITE_URL } from '../src/brand.js';
 import { createRaster } from '../src/composite.js';
 import { readPng } from '../src/png.js';
-import { CARD_URL, pickRect, rectHeight, shareTags } from '../src/share.js';
+import { checkPicture } from '../src/render-check.js';
+import { CARD_URL, finishedPicture, iconSelection, pickRect, pickSelection, rectHeight, shareTags } from '../src/share.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
+
+/** The nine selections the pictures are drawn from: the card's eight, then the icon's. */
+async function shareSelections() {
+  const openStyle = styleReader(repo);
+  const selections = [];
+  for (const [index, pick] of CARD_PICKS.entries()) {
+    const where = `card cell ${index + 1} (${pick.style})`;
+    const style = await openStyle(pick.style);
+    selections.push({ where, ...style, selection: pickSelection(pick, style.manifest, where) });
+  }
+  const icon = await openStyle(ICON.style);
+  selections.push({ where: `the icon (${ICON.style})`, ...icon, selection: iconSelection(icon.manifest) });
+  return selections;
+}
+
+test('each of the nine selections passes the checks npm run check runs on a combination it draws', async () => {
+  // A big style is sampled, so npm run check may never draw these nine.
+  const selections = await shareSelections();
+  assert.equal(selections.length, 9);
+  for (const { where, manifest, loadLayer, selection } of selections) {
+    const picture = await finishedPicture(manifest, selection, loadLayer);
+    const issues = checkPicture(manifest, picture, selection);
+    assert.deepEqual(issues.map((issue) => issue.message), [], where);
+  }
+});
+
+test('checkPicture reports a see-through pixel in a share selection', async () => {
+  const [{ manifest, loadLayer, selection }] = await shareSelections();
+  assert.equal(manifest.canvas.opaque, true);
+  const picture = await finishedPicture(manifest, selection, loadLayer);
+  picture.data[3] = 0;
+  assert.deepEqual(checkPicture(manifest, picture, selection).map((issue) => issue.kind).slice(0, 1), ['hole']);
+});
 
 test('the head of web/index.html holds the lines shareTags writes, in order and word for word', async () => {
   const html = await readFile(join(repo, 'web', 'index.html'), 'utf8');
