@@ -484,8 +484,8 @@ function thumbCanvas(groupId, value) {
 /**
  * Thumbnails are drawn in web/thumbnail-worker.js, so compositing a big
  * canvas for each tile doesn't hold up the page. One worker serves each
- * style. `thumbnailTicket` goes up with each request, across styles, and an
- * answer for an older ticket is dropped.
+ * style. `thumbnailTicket` goes up with each request and with each new
+ * style, and an answer for an older ticket is dropped.
  */
 let thumbnailWorker = null;
 let thumbnailTicket = 0;
@@ -538,6 +538,10 @@ function createRenderer(manifest, baseUrl, isOnScreen) {
       worker.postMessage({ ticket, manifest, manifestUrl: String(baseUrl), selection, groupId: group.id, key });
     }
   }
+
+  // A new style starts a new ticket before it takes the worker's answers, so an answer the last style asked for
+  // is dropped while this style's preview loads, also when its group and key match a group of this style.
+  thumbnailTicket += 1;
 
   /** Paint a group's tiles from the worker's answer, all of them at once. */
   receiveThumbnails = (answer) => {

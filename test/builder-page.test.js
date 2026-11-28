@@ -571,6 +571,15 @@ test('the thumbnails are drawn in a worker after each render, and the page paint
   assert.match(js, /if \(!redraws\.needsRedraw\(group\.id, key\)\) continue;/);
   // An answer for an older request is dropped.
   assert.match(js, /if \(answer\.ticket !== thumbnailTicket \|\| !isOnScreen\(\)\) return;/);
+  // A new style moves the ticket on before it takes answers, so an answer the last style asked for is dropped
+  // while the new preview loads, before the new style has asked for any thumbnail of its own.
+  const renderer = /function createRenderer\(manifest, baseUrl, isOnScreen\) \{([\s\S]*?)\n\}/.exec(js)[1];
+  const bump = renderer.search(/^ {2}thumbnailTicket \+= 1;$/m);
+  assert.ok(bump !== -1, 'createRenderer moves the ticket on itself, outside requestThumbnails');
+  assert.ok(bump < renderer.indexOf('receiveThumbnails = (answer) =>'), 'before the new receiver is installed');
+  assert.ok(bump < renderer.indexOf('async function render('), 'before the first render can ask for thumbnails');
+  // The style switch makes the renderer before its first render.
+  assert.match(js, /const \{ render, openGroup \} = createRenderer\(manifest, url, isOnScreen\);[\s\S]{0,400}await render\(\);/);
   // The group's key is cleared before the first tile is painted and set after the last one.
   const paint = /redraws\.start\(answer\.groupId\);([\s\S]*?)redraws\.finish\(answer\.groupId, answer\.key\);/.exec(js);
   assert.ok(paint, 'start, then the tiles, then finish');

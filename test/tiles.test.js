@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFile, cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,6 +96,88 @@ test('an opaque tile picture is saved as RGB, a see-through one keeps its alpha,
   assert.equal(file[25], 6);
   await writeFile(tilePath, file);
   assert.deepEqual([...(await readPng(tilePath)).data], [10, 20, 30, 255, 40, 50, 60, 128]);
+});
+
+/** A folder with copies of both fixture styles and an index whose entries get these tile paths. */
+async function bothCopy(t, shapesTile, blocksTile) {
+  const root = await mkdtemp(join(tmpdir(), 'agent-pfp-tiles-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const name of ['shapes', 'blocks']) await cp(join(repo, 'fixtures', name), join(root, 'styles', name), { recursive: true });
+  const indexPath = join(root, 'styles', 'index.json');
+  const styles = [
+    { id: 'fixture-shapes', name: 'Shapes', manifest: 'styles/shapes/manifest.json', tile: shapesTile },
+    { id: 'fixture-blocks', name: 'Blocks', manifest: 'styles/blocks/manifest.json', tile: blocksTile },
+  ];
+  await writeFile(indexPath, JSON.stringify({ version: 1, styles }));
+  return { root, indexPath };
+}
+
+/** Each file under a folder with its bytes, to show a refused run changed nothing. */
+async function snapshot(dir) {
+  const files = {};
+  for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) files[join(entry.parentPath, entry.name)] = await readFile(join(entry.parentPath, entry.name));
+  }
+  return files;
+}
+
+test('the script writes nothing when a tile path is a layer or another style\'s tile', async (t) => {
+  for (const { name, tiles, says } of [
+    { name: 'a layer', tiles: ['styles/shapes/tile.png', 'styles/blocks/layers/background/mint.png'], says: /tile picture of "fixture-blocks".*which a style is drawn from/ },
+    { name: 'a layer of another style', tiles: ['styles/blocks/layers/background/mint.png', 'styles/blocks/tile.png'], says: /tile picture of "fixture-shapes".*which a style is drawn from/ },
+    { name: 'the same path twice', tiles: ['styles/shapes/tile.png', 'styles/shapes/tile.png'], says: /is also the tile picture of "fixture-shapes"/ },
+  ]) {
+    await t.test(name, async (t2) => {
+      const { root, indexPath } = await bothCopy(t2, ...tiles);
+      const before = await snapshot(root);
+      await assert.rejects(writeTiles([indexPath]), says);
+      // The first style's tile was fine, and it isn't written either: the checks come before any write.
+      assert.deepEqual(await snapshot(root), before);
+    });
+  }
+});
+
+test('the script writes nothing through a symlink, and nothing outside the index\'s folder', async (t) => {
+  const outside = await mkdtemp(join(tmpdir(), 'agent-pfp-outside-'));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  const victim = join(outside, 'victim.txt');
+  await writeFile(victim, 'not a tile');
+
+  await t.test('a tile that is a symlink to a file outside', async (t2) => {
+    const { root, indexPath } = await bothCopy(t2, 'styles/shapes/tile.png', 'styles/blocks/tile.png');
+    await symlink(victim, join(root, 'styles', 'blocks', 'tile.png'));
+    await assert.rejects(writeTiles([indexPath]), /tile picture of "fixture-blocks".*leads to .*victim\.txt, which is outside/);
+    assert.equal(await readFile(victim, 'utf8'), 'not a tile');
+    await assert.rejects(readFile(join(root, 'styles', 'shapes', 'tile.png')), { code: 'ENOENT' });
+  });
+
+  await t.test('a tile that is a symlink to another file inside', async (t2) => {
+    const { root, indexPath } = await bothCopy(t2, 'styles/shapes/tile.png', 'styles/blocks/tile.png');
+    const note = join(root, 'styles', 'blocks', 'note.png');
+    await writeFile(note, 'x');
+    await symlink(note, join(root, 'styles', 'blocks', 'tile.png'));
+    await assert.rejects(writeTiles([indexPath]), /tile picture of "fixture-blocks".*is a symlink/);
+    assert.equal(await readFile(note, 'utf8'), 'x');
+  });
+
+  await t.test('a tile that is a symlink to nothing yet', async (t2) => {
+    const { root, indexPath } = await bothCopy(t2, 'styles/shapes/tile.png', 'styles/blocks/tile.png');
+    await symlink(join(outside, 'made-later.png'), join(root, 'styles', 'blocks', 'tile.png'));
+    await assert.rejects(writeTiles([indexPath]), /tile picture of "fixture-blocks".*is a symlink/);
+    await assert.rejects(readFile(join(outside, 'made-later.png')), { code: 'ENOENT' });
+  });
+
+  await t.test('a tile in a folder that is a symlink to a folder outside', async (t2) => {
+    const { root, indexPath } = await bothCopy(t2, 'styles/shapes/tile.png', 'styles/out/tile.png');
+    await symlink(outside, join(root, 'styles', 'out'));
+    await assert.rejects(writeTiles([indexPath]), /tile picture of "fixture-blocks".*which is outside/);
+    await assert.rejects(readFile(join(outside, 'tile.png')), { code: 'ENOENT' });
+  });
+
+  await t.test('a tile in a folder that is missing', async (t2) => {
+    const { indexPath } = await bothCopy(t2, 'styles/shapes/tile.png', 'styles/gone/tile.png');
+    await assert.rejects(writeTiles([indexPath]), /tile picture of "fixture-blocks".*is in a folder that is missing/);
+  });
 });
 
 test('the check fails when the tile picture is missing or the wrong size', async (t) => {

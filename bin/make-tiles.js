@@ -11,18 +11,30 @@
  * layers to draw its tile. A test in test/tiles.test.js fails when a
  * picture no longer matches its layers: run this script again then.
  *
+ * It writes nothing when a tile path is another style's tile, a file a
+ * style is drawn from, a symlink, or leads outside the folder the index's
+ * paths are relative to (planTiles).
+ *
  * Exit code 0: each picture is written. 2: an index, a manifest or a layer
- * could not be read.
+ * could not be read, or a tile path was refused, and no file was written.
  */
-import { readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { constants } from 'node:fs';
+import { lstat, open, readFile, realpath } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
 
 import { baseLayers, basePicture } from '../src/builder-layout.js';
 import { resolveLayerUrl, validateManifest } from '../src/manifest.js';
 import { readPng } from '../src/png.js';
-import { resolveManifestUrl, resolveTileUrl, validateStyleIndex } from '../src/styles.js';
+import {
+  comingSoonEntries,
+  resolveManifestUrl,
+  resolvePictureUrl,
+  resolveTileUrl,
+  styleRootUrl,
+  validateStyleIndex,
+} from '../src/styles.js';
 
 export const DEFAULT_INDEX = 'styles/index.json';
 
@@ -114,20 +126,105 @@ export function encodeTile(raster) {
   return PNG.sync.write(png, { colorType: opaque ? 2 : 6 });
 }
 
+/** Whether `path` is inside the folder `root`, both real paths. */
+function isInside(root, path) {
+  const rel = relative(root, path);
+  return rel !== '' && !isAbsolute(rel) && !rel.split(sep).includes('..');
+}
+
+/** The real path of a file, or of where it would go when it doesn't exist yet. */
+async function realTarget(path) {
+  try {
+    return await realpath(path);
+  } catch {
+    return join(await realpath(dirname(path)), basename(path));
+  }
+}
+
+/** Each file an index's styles are drawn from: their manifests and layers, and its coming-soon pictures. */
+async function artworkFiles(indexPath) {
+  const index = await readJson(indexPath);
+  const indexUrl = pathToFileURL(resolve(indexPath));
+  const files = [];
+  for (const entry of index.styles) {
+    const manifestUrl = resolveManifestUrl(entry, indexUrl);
+    files.push(fileURLToPath(manifestUrl));
+    const manifest = await readJson(fileURLToPath(manifestUrl));
+    for (const group of manifest.groups) {
+      for (const option of group.options) files.push(fileURLToPath(resolveLayerUrl(option.src, manifestUrl)));
+    }
+  }
+  for (const entry of comingSoonEntries(index)) files.push(fileURLToPath(resolvePictureUrl(entry, indexUrl)));
+  return files;
+}
+
 /**
- * Write the tile picture of each style in the indexes that names one.
+ * The tile pictures the indexes name, checked before any is written. It
+ * throws, and nothing is written, when a tile path:
+ * - is the path of another style's tile picture,
+ * - is a manifest, a layer or a coming-soon picture of one of the indexes,
+ * - is a symlink, or is not a file,
+ * - or leads outside the folder its index's paths are relative to, once
+ *   each symlink on its way is followed.
+ * @param {string[]} indexPaths
+ * @returns {Promise<{ id: string, manifestPath: string, tilePath: string }[]>}
+ */
+export async function planTiles(indexPaths) {
+  const styles = [];
+  const artwork = new Map();
+  for (const indexPath of indexPaths) {
+    const root = await realpath(fileURLToPath(styleRootUrl(pathToFileURL(resolve(indexPath)))));
+    for (const file of await artworkFiles(indexPath)) artwork.set(await realTarget(file), file);
+    for (const style of await tileStyles(indexPath)) styles.push({ ...style, root });
+  }
+  const taken = new Map();
+  for (const style of styles) {
+    const { id, tilePath, root } = style;
+    let target;
+    try {
+      target = await realTarget(tilePath);
+    } catch {
+      throw new Error(`the tile picture of "${id}", ${tilePath}, is in a folder that is missing`);
+    }
+    if (!isInside(root, target)) throw new Error(`the tile picture of "${id}", ${tilePath}, leads to ${target}, which is outside ${root}`);
+    const info = await lstat(tilePath).catch(() => null);
+    if (info?.isSymbolicLink()) throw new Error(`the tile picture of "${id}", ${tilePath}, is a symlink`);
+    if (info && !info.isFile()) throw new Error(`the tile picture of "${id}", ${tilePath}, is not a file`);
+    if (artwork.has(target)) throw new Error(`the tile picture of "${id}", ${tilePath}, is ${artwork.get(target)}, which a style is drawn from`);
+    if (taken.has(target)) throw new Error(`the tile picture of "${id}", ${tilePath}, is also the tile picture of "${taken.get(target)}"`);
+    taken.set(target, id);
+  }
+  return styles.map(({ id, manifestPath, tilePath }) => ({ id, manifestPath, tilePath }));
+}
+
+/**
+ * Write one file, and refuse to follow a symlink in its place, so a link
+ * made after the check still leads nowhere.
+ * @param {string} path
+ * @param {Buffer} bytes
+ */
+async function writeNoFollow(path, bytes) {
+  const file = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o644);
+  try {
+    await file.writeFile(bytes);
+  } finally {
+    await file.close();
+  }
+}
+
+/**
+ * Write the tile picture of each style in the indexes that names one. Each
+ * path is checked (planTiles) and each picture is drawn before the first
+ * file is written, so a problem leaves every file as it was.
  * @param {string[]} indexPaths
  * @returns {Promise<string[]>} the paths written
  */
 export async function writeTiles(indexPaths) {
-  const written = [];
-  for (const indexPath of indexPaths) {
-    for (const style of await tileStyles(indexPath)) {
-      await writeFile(style.tilePath, encodeTile(await drawTile(style.manifestPath)));
-      written.push(style.tilePath);
-    }
-  }
-  return written;
+  const styles = await planTiles(indexPaths);
+  const pictures = [];
+  for (const style of styles) pictures.push(encodeTile(await drawTile(style.manifestPath)));
+  for (const [at, style] of styles.entries()) await writeNoFollow(style.tilePath, pictures[at]);
+  return styles.map((style) => style.tilePath);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
