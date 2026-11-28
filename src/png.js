@@ -19,11 +19,20 @@ export async function readPng(path) {
 }
 
 /**
+ * The bytes of a PNG file of a raster.
+ * @param {import('./composite.js').Raster} raster
+ * @returns {Buffer}
+ */
+export function encodePng(raster) {
+  const png = new PNG({ width: raster.width, height: raster.height });
+  png.data.set(raster.data);
+  return PNG.sync.write(png);
+}
+
+/**
  * @param {string | URL} path
  * @param {import('./composite.js').Raster} raster
  */
 export async function writePng(path, raster) {
-  const png = new PNG({ width: raster.width, height: raster.height });
-  png.data.set(raster.data);
-  await writeFile(path, PNG.sync.write(png));
+  await writeFile(path, encodePng(raster));
 }

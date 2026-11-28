@@ -2,7 +2,9 @@
  * Scaling a finished picture down. Download uses it to make a smaller file
  * from the picture compositeLayers drew at canvas size, and the round
  * preview uses it on the middle square of that picture, which it reads
- * straight out of the picture. It is never used on a layer: layers are drawn
+ * straight out of the picture. The share card and the browser icons
+ * (src/share.js) are parts of finished pictures scaled down the same way.
+ * It is never used on a layer: layers are drawn
  * at full size (AGENTS.md rule 1).
  *
  * This module has no Node or browser dependencies.

@@ -314,6 +314,38 @@ export function checkDownloads(manifest, picture, selection, save = pictureToSav
 }
 
 /**
+ * The checks step 3 runs on each combination it draws: on an opaque canvas
+ * the finished picture has no see-through pixel, and each file Download can
+ * save from it passes `checkDownloads`. The share card and icons
+ * (test/share.test.js) run their selections through it too, because a
+ * sampled check may never draw them.
+ * @param {import('./manifest.js').Manifest} manifest a valid manifest
+ * @param {import('./composite.js').Raster} picture the finished picture at canvas size, from compositeLayers
+ * @param {import('./manifest.js').Selection} selection the combination it shows
+ * @returns {Issue[]}
+ */
+export function checkPicture(manifest, picture, selection) {
+  const issues = [];
+  if (manifest.canvas.opaque === true) {
+    let seeThrough = 0;
+    for (let i = 3; i < picture.data.length; i += 4) {
+      if (picture.data[i] < 255) seeThrough += 1;
+    }
+    if (seeThrough > 0) {
+      issues.push({
+        kind: 'hole',
+        pixels: seeThrough,
+        selection,
+        message: `${seeThrough} see-through px in the finished picture for ${describeSelection(selection)}`,
+      });
+    }
+  }
+  // Each file Download can save for this combination.
+  issues.push(...checkDownloads(manifest, picture, selection));
+  return issues;
+}
+
+/**
  * Run the render check on one style.
  *
  * @param {unknown} manifest parsed manifest.json
@@ -459,26 +491,10 @@ export async function checkManifest(manifest, loadLayer, options = {}) {
         height,
         keys.map((key) => usable.get(key).raster),
       );
-      if (manifest.canvas.opaque === true) {
-        let seeThrough = 0;
-        for (let i = 3; i < picture.data.length; i += 4) {
-          if (picture.data[i] < 255) seeThrough += 1;
-        }
-        if (seeThrough > 0) {
-          failed = true;
-          issues.push({
-            kind: 'hole',
-            pixels: seeThrough,
-            selection,
-            message: `${seeThrough} see-through px in the finished picture for ${describeSelection(selection)}`,
-          });
-        }
-      }
-      // Each file Download can save for this combination.
-      const downloadIssues = checkDownloads(manifest, picture, selection);
-      if (downloadIssues.length > 0) {
+      const pictureIssues = checkPicture(manifest, picture, selection);
+      if (pictureIssues.length > 0) {
         failed = true;
-        issues.push(...downloadIssues);
+        issues.push(...pictureIssues);
       }
     }
     if (failed) report.combinations.failed += 1;

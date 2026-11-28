@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { REDIRECT_PAGE, buildSite } from '../bin/build-site.js';
-import { NAME, pageTitle } from '../src/brand.js';
+import { NAME, SITE_URL, pageTitle } from '../src/brand.js';
 import { resolveLayerUrl } from '../src/manifest.js';
+import { CARD_URL } from '../src/share.js';
 import { resolveManifestUrl } from '../src/styles.js';
 
 const run = promisify(execFile);
@@ -280,11 +281,64 @@ test('index.html sends the visitor to web/ with a relative link and shows a plai
 });
 
 /**
- * The one absolute link in the site: the Adobe Fonts kit the builder page
- * loads its typeface from (web/index.html). Any other absolute link, a
- * second kit included, fails the test below.
+ * The absolute addresses the site's pages may hold, each once on a page:
+ * - the Adobe Fonts kit the builder page loads its typeface from
+ *   (web/index.html), on the builder page only;
+ * - the site's address in `og:url` and the card's address in `og:image`,
+ *   on both pages, because a pasted link's preview needs full addresses
+ *   (src/brand.js and src/share.js).
+ * Any other absolute address in an `href`, a `src` or a `content`
+ * attribute, a second kit included, fails the test below.
  */
 const ADOBE_FONTS_KIT = 'https://use.typekit.net/dll3tpt.css';
+const ALLOWED_ABSOLUTE = {
+  'index.html': [SITE_URL, CARD_URL],
+  'web/index.html': [SITE_URL, CARD_URL, ADOBE_FONTS_KIT],
+};
+
+/**
+ * The links of a page: each `href`, `src` and `content` value. For a
+ * refresh's `content`, like "0; url=web/", it is the target after `url=`.
+ */
+function pageLinks(html) {
+  return [...html.matchAll(/\b(?:href|src|content)="([^"]*)"/g)].map(([, value]) => {
+    const refresh = /^\s*\d+\s*;\s*url=(.+)$/i.exec(value);
+    return refresh ? refresh[1].trim() : value;
+  });
+}
+
+/** The absolute ones among them: a scheme like https: or a path from the site root. */
+function absoluteAddresses(html) {
+  return pageLinks(html).filter((value) => value.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(value));
+}
+
+test('an absolute address in an href, a src or a content attribute counts as absolute', () => {
+  const html = [
+    '<meta property="og:video" content="https://example.com/a.mp4" />',
+    '<link rel="icon" href="/icon.png" />',
+    '<script src="//cdn.example.com/x.js"></script>',
+    '<meta name="description" content="Give your coding agent a face: pick a character" />',
+    '<meta http-equiv="refresh" content="0; url=web/" />',
+    '<img src="card.png" />',
+  ].join('\n');
+  assert.deepEqual(absoluteAddresses(html), ['https://example.com/a.mp4', '/icon.png', '//cdn.example.com/x.js']);
+  assert.ok(pageLinks(html).includes('web/'), 'a relative refresh gives its target');
+});
+
+test('a refresh to /web/ or to a full address counts as absolute', () => {
+  assert.deepEqual(absoluteAddresses('<meta http-equiv="refresh" content="0; url=/web/" />'), ['/web/']);
+  assert.deepEqual(
+    absoluteAddresses('<meta http-equiv="refresh" content="0;URL=https://example.com/web/" />'),
+    ['https://example.com/web/'],
+  );
+  // The entry page's own refresh is relative.
+  assert.ok(pageLinks(REDIRECT_PAGE).includes('web/'));
+  for (const target of ['/web/', 'https://camduncalfe.github.io/agent-pfp/web/']) {
+    const page = REDIRECT_PAGE.replace('content="0; url=web/"', `content="0; url=${target}"`);
+    assert.notEqual(page, REDIRECT_PAGE);
+    assert.notDeepEqual(absoluteAddresses(page).sort(), [...ALLOWED_ABSOLUTE['index.html']].sort(), target);
+  }
+});
 
 test('each path in the site is relative, so it works from a sub-path', async () => {
   const out = await mkdtemp(join(tmpdir(), 'agent-pfp-site-out-'));
@@ -295,11 +349,9 @@ test('each path in the site is relative, so it works from a sub-path', async () 
     // Links in the pages.
     for (const page of ['index.html', 'web/index.html']) {
       const html = await readFile(join(out, page), 'utf8');
-      const links = [...html.matchAll(/(?:href|src)="([^"]*)"|url=([^"\s;]+)/g)].map((match) => match[1] ?? match[2]);
-      assert.ok(links.length > 0, `${page} has links`);
-      const absolute = links.filter((value) => value.startsWith('/') || /^[a-z]+:/i.test(value));
-      // The builder page has the kit, once, and nothing else absolute. The redirect page has nothing absolute.
-      assert.deepEqual(absolute, page === 'web/index.html' ? [ADOBE_FONTS_KIT] : [], page);
+      assert.ok(pageLinks(html).length > 0, `${page} has links`);
+      // Each allowed address once, and nothing else absolute.
+      assert.deepEqual(absoluteAddresses(html).sort(), [...ALLOWED_ABSOLUTE[page]].sort(), page);
     }
 
     // Each module the page loads is a relative import of a file in the site.

@@ -13,6 +13,7 @@
     "check": "node bin/check-styles.js styles/index.json fixtures/index.json",
     "check:broken": "node bin/check-broken.js",
     "build:site": "node bin/build-site.js",
+    "share-images": "node bin/make-share-images.js",
     "fixtures": "node fixtures/make-fixtures.js"
   },
   "dependencies": {

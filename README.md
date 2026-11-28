@@ -42,11 +42,23 @@ npm start        # builder page at http://127.0.0.1:4173/web/
 npm run check:broken  # breaks the fixture styles on purpose and shows the render check catches each copy
 ```
 
-To build the builder as a static site for GitHub Pages, run `npm run build:site`. It empties `_site/` and writes the builder page, its code, `styles/index.json`, the manifests and layers that index lists and its coming-soon pictures there. `_site/index.html` takes you to the builder, and each link in the site is relative, so it works from a sub-path like `https://camduncalfe.github.io/agent-pfp/`. The build exits with 1 and says what is wrong when the index or a manifest isn't valid or a file it names is missing. [docs/styles.md](docs/styles.md#the-static-site) has the details. After each merge to `main`, the Pages workflow in [.github/workflows/pages.yml](.github/workflows/pages.yml) runs `npm test` and `npm run check`, and only when both pass does it build the site and deploy it to that address.
+To build the builder as a static site for GitHub Pages, run `npm run build:site`. It empties `_site/` and writes the builder page, its code, `styles/index.json`, the manifests and layers that index lists and its coming-soon pictures there. `_site/index.html` takes you to the builder, and each link in the site is relative, so it works from a sub-path like `https://camduncalfe.github.io/agent-pfp/`. The one exception is the share tags described under [A pasted link](#a-pasted-link): a pasted link needs the site's and the card's full addresses. The build exits with 1 and says what is wrong when the index or a manifest isn't valid or a file it names is missing. [docs/styles.md](docs/styles.md#the-static-site) has the details. After each merge to `main`, the Pages workflow in [.github/workflows/pages.yml](.github/workflows/pages.yml) runs `npm test` and `npm run check`, and only when both pass does it build the site and deploy it to that address.
 
 To check another style, pass its manifest: `node bin/render-check.js path/to/manifest.json`.
 
 To look at a style that isn't in this repository yet, start the server with the folder that holds its style folder: `npm start -- --styles ../my-styles`. The Character tab shows it as a tile with "(local)" after its name. [docs/styles.md](docs/styles.md) has the details.
+
+## A pasted link
+
+A link to the site pasted into Slack, X, LinkedIn or iMessage shows the title "Agent PFP", a one-line description and [web/card.png](web/card.png): eight characters from the builder in two rows of four, with no text. The browser tab shows the alien's head from [web/icon-16.png](web/icon-16.png) and [web/icon-32.png](web/icon-32.png), and a phone's home screen uses [web/apple-touch-icon.png](web/apple-touch-icon.png). The tags that say so are in the head of [web/index.html](web/index.html) and of the entry page the site build writes. The title, the description, the site's address, the eight picks with the part of each picture its cell shows and the icon's square are written once, in [src/brand.js](src/brand.js). The site build writes the entry page's tags from it. A link preview doesn't run the builder page's script, so [web/index.html](web/index.html) holds its tags as text, and a test fails when they differ from the module. After you change a value there, copy the new tags into the page.
+
+The card and the icons are drawn from the layers in `styles/`, stacked with `compositeLayers` and scaled with `scaleDown`, and the four files are kept in the repository. After a layer they use changes, make them again and commit them:
+
+```sh
+npm run share-images
+```
+
+`npm test` draws them again and fails when a file's pixels don't match, when a pick names an option its style doesn't have or when a part of a picture leaves the canvas.
 
 ## Layout
 

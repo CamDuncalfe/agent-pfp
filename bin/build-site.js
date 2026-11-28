@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { NAME, pageTitle } from '../src/brand.js';
 import { resolveLayerUrl, validateManifest } from '../src/manifest.js';
+import { shareTags } from '../src/share.js';
 import { comingSoonEntries, resolveManifestUrl, resolvePictureUrl, styleMismatch, validateStyleIndex } from '../src/styles.js';
 
 export const SITE_DIR = '_site';
@@ -33,7 +34,9 @@ const escapeHtml = (text) => text.replace(/[&<>"]/g, (char) => ({ '&': '&amp;', 
 
 /**
  * The page at the site's address. Relative links, so it works from a
- * sub-path. Its title and link take the name from src/brand.js.
+ * sub-path. Its title and link take the name from src/brand.js, and its
+ * share tags and icon links come from src/share.js, so a link pasted to the
+ * site's address shows the card.
  */
 export const REDIRECT_PAGE = `<!doctype html>
 <html lang="en">
@@ -42,7 +45,7 @@ export const REDIRECT_PAGE = `<!doctype html>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="refresh" content="0; url=web/" />
     <title>${escapeHtml(pageTitle(NAME))}</title>
-  </head>
+${shareTags('').map((tag) => `    ${tag}\n`).join('')}  </head>
   <body>
     <p><a href="web/">Open the ${escapeHtml(pageTitle(NAME))}</a></p>
   </body>
@@ -73,10 +76,11 @@ function isInside(root, path) {
 /**
  * Check that a file exists, is a file, and is inside the root once each
  * symlink on its way is followed, so the site never takes in a file from
- * outside the repository.
+ * outside the repository. bin/make-share-images.js reads its styles through
+ * it too.
  * @param {string} realRoot the root with its own symlinks followed
  */
-async function requireFile(realRoot, path, what) {
+export async function requireFile(realRoot, path, what) {
   let info;
   try {
     info = await stat(path);
