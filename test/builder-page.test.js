@@ -230,11 +230,16 @@ test('the logo is the wordmark, with no image, and the name is written in src/br
   assert.equal(typeof NAME, 'string');
   assert.ok(NAME.trim().length > 0, 'a name');
   assert.ok(pageTitle(NAME).includes(NAME), 'the title holds the name');
-  // The page writes the name into the wordmark and the title from src/brand.js, and no page file holds it.
-  // The one exception is the share tags in the head of index.html: a link preview doesn't run the page's
-  // script, so they hold the words themselves, and test/share.test.js checks them against src/brand.js.
+  // The page writes the name into the wordmark, the small preview's bar and the title from src/brand.js, and no
+  // page file holds it. The one exception is the share tags in the head of index.html: a link preview doesn't run
+  // the page's script, so they hold the words themselves, and test/share.test.js checks them against src/brand.js.
   const js = await read('builder.js');
-  assert.match(js, /document\.querySelector\('#wordmark'\)\.textContent = NAME;\n\s*document\.title = pageTitle\(NAME\);/);
+  assert.match(
+    js,
+    /document\.querySelector\('#wordmark'\)\.textContent = NAME;\n\s*document\.querySelector\('#mini-bar-name'\)\.textContent = NAME;\n\s*document\.title = pageTitle\(NAME\);/,
+  );
+  // The name in the bar is set like the wordmark.
+  assert.match(html, /<p id="mini-bar-name" class="wordmark mini-bar-name" aria-hidden="true"><\/p>/);
   assert.match(js, /async function start\(\) \{\n\s*showName\(\);/);
   const withoutShareTags = (text) => text.replace(/<meta (name|property)="(description|og:[a-z:]+|twitter:[a-z]+)" content="[^"]*" \/>/g, '');
   for (const file of ['index.html', 'builder.js', 'builder.css', 'thumbnail-worker.js', 'layers.js']) {

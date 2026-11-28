@@ -55,6 +55,13 @@
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
+  /* The room on the left and the right of the page: the top bar, the page and the small preview's bar. 16 px on a phone. */
+  --page-pad: 32px;
+
+  /* The small preview and the bar it sits in. 12 px above it and 12 px below its 4 px shadow. 56 px and 84 px on a short screen. */
+  --mini: 96px;
+  --mini-bar: 124px;
+
   color-scheme: light;
 }
 
@@ -121,7 +128,7 @@ input {
   gap: 12px 16px;
   max-width: 1280px;
   margin: 0 auto;
-  padding: 20px 32px;
+  padding: 20px var(--page-pad);
 }
 
 .wordmark {
@@ -138,7 +145,7 @@ input {
 main {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 8px 32px 64px;
+  padding: 8px var(--page-pad) 64px;
 }
 
 .intro {
@@ -1098,10 +1105,11 @@ label.tile:not(.swatch):has(input:focus-visible) {
     --swatch: 24px;
     --swatch-gap: 4px;
     --ring: 2px;
+    --page-pad: 16px;
   }
 
   .topbar {
-    padding: 14px 16px;
+    padding: 14px var(--page-pad);
   }
 
   .wordmark {
@@ -1109,7 +1117,7 @@ label.tile:not(.swatch):has(input:focus-visible) {
   }
 
   main {
-    padding: 4px 16px 48px;
+    padding: 4px var(--page-pad) 48px;
   }
 
   .intro {
@@ -1168,49 +1176,89 @@ label.tile:not(.swatch):has(input:focus-visible) {
 /* ---- Small preview ---------------------------------------------------- */
 
 /*
- * On a page under 900 px, a 96 px copy of the preview pinned 12 px from the
- * top and the right of the screen while the big picture is out of view.
- * src/mini-preview.js says when, and web/builder.js adds the shown class.
- * It is a card: the outline, the tile radius and the hard shadow, with a
- * 4 px ring of paper around it and its shadow, so it stands apart from
- * whatever scrolls under it. It is fixed to the screen, so nothing else
- * moves when it comes or goes. While it is gone it waits above the top of
- * the screen, hidden, and it slides down from there. web/builder.js makes
- * it inert as soon as it starts to go, so the keyboard, a tap and a screen
- * reader don't reach it while it slides out. When the focus moves from it
- * to the preview's section, that section gets the page's focus ring. With reduced motion on, the rule at the
- * end turns the slide off, so it appears and goes in place.
+ * On a page under 900 px, while the big picture is out of view, a bar
+ * across the top of the screen holds the product's name on the left and a
+ * 96 px copy of the preview on the right. src/mini-preview.js says when,
+ * and web/builder.js puts the shown class on the bar. The bar is fixed to
+ * the screen and as wide as it, 124 px tall, in paper with the 2 px ink
+ * line along its bottom edge. It is opaque and the page scrolls under it,
+ * so nothing shows through it, a tap on it never reaches a button under it,
+ * and a button is either in view or under the bar, never half covered.
+ * The name is set like the wordmark and starts at the page's left padding
+ * (--page-pad), and the small preview ends at its right padding. The small
+ * preview sits 12 px from the top, so it and its 4 px shadow are centred in
+ * the bar's height. On a screen under 480 px tall, like a phone on its
+ * side, the small preview is 56 px and the bar 84 px.
+ *
+ * The bar is fixed, so nothing else moves when it comes or goes. While it
+ * is gone it waits above the top of the screen, hidden, and it slides down
+ * from there. web/builder.js makes it inert as soon as it starts to go, so
+ * the keyboard, a tap and a screen reader don't reach anything in it while
+ * it slides out. The name in it is hidden from screen readers, so the small
+ * preview, a button named "Back to the preview", is all they find in it.
+ * When the focus moves from the small preview to the preview's section,
+ * that section gets the page's focus ring. When the keyboard focus moves to
+ * a control under the bar, web/builder.js scrolls the control out from
+ * under it. With reduced motion on, the rule at the end turns the slide
+ * off, so the bar appears and goes in place.
  */
-.mini-preview {
+.mini-bar {
   position: fixed;
   z-index: 10;
-  top: 12px;
-  right: 12px;
-  width: 96px;
-  height: 96px;
-  padding: 0;
-  border: var(--stroke);
-  border-radius: var(--r-tile);
-  overflow: hidden;
-  background: var(--card);
-  box-shadow:
-    var(--lift),
-    0 0 0 4px var(--paper),
-    0 4px 0 4px var(--paper);
-  cursor: pointer;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  height: var(--mini-bar);
+  padding: 12px var(--page-pad) 0;
+  border-bottom: var(--stroke);
+  background: var(--paper);
   visibility: hidden;
-  transform: translateY(calc(-100% - 24px));
+  transform: translateY(-100%);
   transition:
     transform 0.3s var(--ease-out),
     visibility 0s linear 0.3s;
 }
 
-.mini-preview.shown {
+.mini-bar.shown {
   visibility: visible;
   transform: none;
   transition:
     transform 0.3s var(--ease-out),
     visibility 0s;
+}
+
+/* The name is set by the .wordmark rule, the phone size included, and centred in the bar's height. */
+.mini-bar-name {
+  align-self: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A card: the outline, the tile radius and the hard shadow. The bar is the paper around it. */
+.mini-preview {
+  flex: none;
+  width: var(--mini);
+  height: var(--mini);
+  padding: 0;
+  border: var(--stroke);
+  border-radius: var(--r-tile);
+  overflow: hidden;
+  background: var(--card);
+  box-shadow: var(--lift);
+  cursor: pointer;
+}
+
+@media (max-height: 479px) {
+  :root {
+    --mini: 56px;
+    --mini-bar: 84px;
+  }
 }
 
 .mini-preview.round {
@@ -1234,7 +1282,7 @@ label.tile:not(.swatch):has(input:focus-visible) {
 }
 
 @media (min-width: 900px) {
-  .mini-preview {
+  .mini-bar {
     display: none;
   }
 }

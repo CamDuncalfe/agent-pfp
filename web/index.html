@@ -94,10 +94,13 @@
         </section>
       </form>
     </main>
-    <!-- The small preview: a copy of the picture, pinned to the top right of a narrow page while the big one is out of view (src/mini-preview.js). -->
-    <button type="button" id="mini-preview" class="mini-preview" inert>
-      <canvas id="mini-canvas" width="64" height="64" aria-hidden="true"></canvas>
-    </button>
+    <!-- The small preview: a bar across the top of a narrow page while the big picture is out of view, with the name on the left and a copy of the picture on the right (src/mini-preview.js). -->
+    <div id="mini-bar" class="mini-bar" inert>
+      <p id="mini-bar-name" class="wordmark mini-bar-name" aria-hidden="true"></p>
+      <button type="button" id="mini-preview" class="mini-preview">
+        <canvas id="mini-canvas" width="64" height="64" aria-hidden="true"></canvas>
+      </button>
+    </div>
     <script type="module" src="builder.js"></script>
   </body>
 </html>
