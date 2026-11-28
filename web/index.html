@@ -21,7 +21,7 @@
       </div>
 
       <form id="controls" class="layout" aria-label="Profile picture">
-        <section class="stage-column" aria-label="Preview">
+        <section class="stage-column" aria-label="Preview" tabindex="-1">
           <div class="stage-row">
             <div id="swatches" class="swatches"></div>
             <div class="stage-card">
@@ -76,6 +76,10 @@
         </section>
       </form>
     </main>
+    <!-- The small preview: a copy of the picture, pinned to the top right of a narrow page while the big one is out of view (src/mini-preview.js). -->
+    <button type="button" id="mini-preview" class="mini-preview">
+      <canvas id="mini-canvas" width="64" height="64" aria-hidden="true"></canvas>
+    </button>
     <script type="module" src="builder.js"></script>
   </body>
 </html>

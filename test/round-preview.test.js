@@ -49,10 +49,12 @@ test('a canvas without a whole positive size is refused', () => {
   }
 });
 
-test('the page has one preview canvas, and its Circle switch cuts that preview to a circle', async () => {
+test('the page has one preview canvas and its small copy, and its Circle switch cuts that preview to a circle', async () => {
   const html = await readWeb('index.html');
-  assert.equal(html.match(/<canvas\b/g).length, 1, 'one canvas in the page markup: the preview');
+  // The small preview (src/mini-preview.js) is the other canvas. It gets the same finished picture.
+  assert.equal(html.match(/<canvas\b/g).length, 2, 'two canvases in the page markup: the preview and the small preview');
   assert.match(html, /<canvas id="preview"/);
+  assert.match(html, /<canvas id="mini-canvas"/);
   assert.doesNotMatch(html, /round-preview/);
   // The switch is a checkbox in a label, so it has a name and keeps focus.
   assert.match(html, /<label class="circle-switch">\s*<input type="checkbox" id="circle" \/>\s*<span>Circle<\/span>/);
@@ -63,7 +65,10 @@ test('the page has one preview canvas, and its Circle switch cuts that preview t
 
   // The switch only toggles that class. It draws nothing and leaves the picture Download saves alone.
   const js = await readWeb('builder.js');
-  assert.match(js, /if \(target === circleEl\) stageCardEl\.classList\.toggle\('round', circleEl\.checked\);/);
+  assert.match(
+    js,
+    /if \(target === circleEl\) \{\n\s*stageCardEl\.classList\.toggle\('round', circleEl\.checked\);\n\s*miniPreviewEl\.classList\.toggle\('round', circleEl\.checked\);\n\s*\}/,
+  );
   assert.doesNotMatch(js, /roundPreview/);
 });
 
