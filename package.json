@@ -15,6 +15,7 @@
     "build:site": "node bin/build-site.js",
     "tiles": "node bin/make-tiles.js",
     "opening": "node bin/opening-bytes.js",
+    "share-images": "node bin/make-share-images.js",
     "fixtures": "node fixtures/make-fixtures.js"
   },
   "dependencies": {
