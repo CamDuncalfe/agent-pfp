@@ -9,10 +9,14 @@
  * - Reset gives each group the choice the page opens with, its first tile,
  *   and turns each Lock off (resetState).
  * - Each style is a tile in the Character tab, the first tab of the panel,
- *   showing the picture the style opens with (basePicture). Which tab
+ *   showing the picture the style opens with (basePicture). For a style
+ *   whose index entry names a `tile`, bin/make-tiles.js draws that picture
+ *   ahead of time and the page shows the file. Which tab
  *   opens with a style is tabToOpen, and after a style that failed to load
  *   it is tabAfterFailedStyle. Which tile is checked is characterPick: none
  *   after a failed load, so the failed style can be picked again.
+ * - The swatches' thumbnails are drawn when a style opens, and a trait tab's
+ *   when the tab is first opened (thumbnailGroups, layersToLoad).
  * - Reset turns itself off, and focusAfterReset says where the focus goes.
  * - After the styles, the Character tab shows each coming-soon character
  *   as a tile that can't be picked (characterTiles, characterKeyMove).
@@ -23,7 +27,8 @@ import { compositeLayers } from './composite.js';
 import { groupChoices, resolveSelection } from './manifest.js';
 import { hasLock, startingLocks } from './locks.js';
 import { middleSquare } from './round-preview.js';
-import { NONE_LABEL, thumbnailPicture, traitTiles } from './thumbnails.js';
+import { NONE_LABEL, THUMBNAIL_MAX_SIDE, thumbnailPicture, thumbnailSources, traitTiles } from './thumbnails.js';
+import { isPixelArt } from './local-styles.js';
 
 /** The id of the group whose options are swatches next to the preview. */
 export const SWATCH_GROUP_ID = 'background';
@@ -55,6 +60,72 @@ export function swatchGroup(manifest) {
 export function tabGroups(manifest) {
   const swatches = swatchGroup(manifest);
   return manifest.groups.filter((group) => group !== swatches && traitTiles(group).length > 0);
+}
+
+/**
+ * The group of the tab at `index` in the panel's tablist, or null for the
+ * Character tab and for a position with no tab. The trait tabs follow the
+ * Character tab in the order of tabGroups.
+ * @param {Manifest} manifest
+ * @param {number} index
+ * @returns {Group | null}
+ */
+export function groupOfTab(manifest, index) {
+  if (index <= CHARACTER_TAB) return null;
+  return tabGroups(manifest)[index - CHARACTER_TAB - 1] ?? null;
+}
+
+/**
+ * The groups whose thumbnails the page draws, in manifest order: the swatch
+ * group, whose swatches are on screen beside the preview, and each trait
+ * group whose tab has been opened since the style went on screen. The
+ * thumbnails of a tab that was never opened are not drawn, so its options'
+ * layers are not loaded until it opens, or until the preview needs one of
+ * them after Randomize or a link.
+ * @param {Manifest} manifest
+ * @param {Iterable<string>} openedGroupIds the groups whose tab has been opened
+ * @returns {Group[]}
+ */
+export function thumbnailGroups(manifest, openedGroupIds) {
+  const opened = new Set(openedGroupIds);
+  const swatches = swatchGroup(manifest);
+  const tabs = new Set(tabGroups(manifest));
+  return manifest.groups.filter((group) => group === swatches || (tabs.has(group) && opened.has(group.id)));
+}
+
+/**
+ * The layer sources the page loads for a selection, in the order it loads
+ * them: first the preview's own layers, then the ones the thumbnails of
+ * thumbnailGroups add (thumbnailSources). Each source is named once.
+ * @param {Manifest} manifest
+ * @param {Selection} selection
+ * @param {Iterable<string>} openedGroupIds the groups whose tab has been opened
+ * @returns {{ preview: string[], thumbnails: string[] }}
+ */
+export function layersToLoad(manifest, selection, openedGroupIds) {
+  const preview = [...new Set(resolveSelection(manifest, selection).map(({ option }) => option.src))];
+  const seen = new Set(preview);
+  const thumbnails = [];
+  for (const group of thumbnailGroups(manifest, openedGroupIds)) {
+    for (const src of thumbnailSources(manifest, selection, group)) {
+      if (seen.has(src)) continue;
+      seen.add(src);
+      thumbnails.push(src);
+    }
+  }
+  return { preview, thumbnails };
+}
+
+/**
+ * Whether a style's tile picture is shown with sharp pixels. The picture is
+ * the middle square of the canvas, scaled down to THUMBNAIL_MAX_SIDE pixels
+ * a side when it is bigger. A picture smaller than that was not scaled, so
+ * it is the canvas's own pixels, and its style is pixel art when the canvas
+ * is (isPixelArt).
+ * @param {number} pictureWidth
+ */
+export function tilePictureIsPixelArt(pictureWidth) {
+  return pictureWidth < THUMBNAIL_MAX_SIDE && isPixelArt(pictureWidth);
 }
 
 /**

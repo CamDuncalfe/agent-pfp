@@ -13,6 +13,8 @@
     "check": "node bin/check-styles.js styles/index.json fixtures/index.json",
     "check:broken": "node bin/check-broken.js",
     "build:site": "node bin/build-site.js",
+    "tiles": "node bin/make-tiles.js",
+    "opening": "node bin/opening-bytes.js",
     "fixtures": "node fixtures/make-fixtures.js"
   },
   "dependencies": {

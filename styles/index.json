@@ -4,62 +4,74 @@
     {
       "id": "alien",
       "name": "Alien",
-      "manifest": "styles/alien/manifest.json"
+      "manifest": "styles/alien/manifest.json",
+      "tile": "styles/alien/tile.png"
     },
     {
       "id": "bear",
       "name": "Bear",
-      "manifest": "styles/bear/manifest.json"
+      "manifest": "styles/bear/manifest.json",
+      "tile": "styles/bear/tile.png"
     },
     {
       "id": "fox",
       "name": "Fox",
-      "manifest": "styles/fox/manifest.json"
+      "manifest": "styles/fox/manifest.json",
+      "tile": "styles/fox/tile.png"
     },
     {
       "id": "cat",
       "name": "Cat",
-      "manifest": "styles/cat/manifest.json"
+      "manifest": "styles/cat/manifest.json",
+      "tile": "styles/cat/tile.png"
     },
     {
       "id": "raccoon",
       "name": "Raccoon",
-      "manifest": "styles/raccoon/manifest.json"
+      "manifest": "styles/raccoon/manifest.json",
+      "tile": "styles/raccoon/tile.png"
     },
     {
       "id": "frog",
       "name": "Frog",
-      "manifest": "styles/frog/manifest.json"
+      "manifest": "styles/frog/manifest.json",
+      "tile": "styles/frog/tile.png"
     },
     {
       "id": "duck",
       "name": "Duck",
-      "manifest": "styles/duck/manifest.json"
+      "manifest": "styles/duck/manifest.json",
+      "tile": "styles/duck/tile.png"
     },
     {
       "id": "penguin",
       "name": "Penguin",
-      "manifest": "styles/penguin/manifest.json"
+      "manifest": "styles/penguin/manifest.json",
+      "tile": "styles/penguin/tile.png"
     },
     {
       "id": "owl",
       "name": "Owl",
-      "manifest": "styles/owl/manifest.json"
+      "manifest": "styles/owl/manifest.json",
+      "tile": "styles/owl/tile.png"
     },
     {
       "id": "rabbit",
       "name": "Rabbit",
-      "manifest": "styles/rabbit/manifest.json"
+      "manifest": "styles/rabbit/manifest.json",
+      "tile": "styles/rabbit/tile.png"
     },
     {
       "id": "skeleton",
       "name": "Skeleton",
-      "manifest": "styles/skeleton/manifest.json"
+      "manifest": "styles/skeleton/manifest.json",
+      "tile": "styles/skeleton/tile.png"
     },
     {
       "id": "cyclops",
       "name": "Cyclops",
-      "manifest": "styles/cyclops/manifest.json"
+      "manifest": "styles/cyclops/manifest.json",
+      "tile": "styles/cyclops/tile.png"
     }
   ],
   "comingSoon": []

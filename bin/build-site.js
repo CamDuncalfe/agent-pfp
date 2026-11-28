@@ -5,9 +5,10 @@
  * Usage: node bin/build-site.js   (run it from the repository root, or use npm run build:site)
  *
  * It empties _site/ and writes web/, src/, styles/index.json, each manifest
- * the index lists, each layer file those manifests name and the picture of
- * each coming-soon character the index names. The paths go through
- * resolveManifestUrl, resolveLayerUrl and resolvePictureUrl, the path rules
+ * the index lists and its style's tile picture, each layer file those
+ * manifests name and the picture of each coming-soon character the index
+ * names. The paths go through resolveManifestUrl, resolveTileUrl,
+ * resolveLayerUrl and resolvePictureUrl, the path rules
  * the builder page uses, so the site holds the files the page asks for.
  *
  * Exit code 0: the site is written. 1: the index, a manifest or a file it
@@ -19,7 +20,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { NAME, pageTitle } from '../src/brand.js';
 import { resolveLayerUrl, validateManifest } from '../src/manifest.js';
-import { comingSoonEntries, resolveManifestUrl, resolvePictureUrl, styleMismatch, validateStyleIndex } from '../src/styles.js';
+import {
+  comingSoonEntries,
+  resolveManifestUrl,
+  resolvePictureUrl,
+  resolveTileUrl,
+  styleMismatch,
+  validateStyleIndex,
+} from '../src/styles.js';
 
 export const SITE_DIR = '_site';
 export const STYLE_INDEX = 'styles/index.json';
@@ -98,8 +106,9 @@ function insideRoot(root, url) {
 }
 
 /**
- * The style files the site needs: the index, each manifest it lists, each
- * layer they name and the picture of each coming-soon character, as paths
+ * The style files the site needs: the index, each manifest it lists and
+ * the tile picture its entry names, each layer they name and the picture of
+ * each coming-soon character, as paths
  * relative to the root. Throws a SiteError that says what is wrong when the
  * index or a manifest isn't valid or a file is missing.
  * @param {string} root the repository folder
@@ -132,6 +141,23 @@ export async function collectStyleFiles(root) {
     const mismatch = styleMismatch(entry, manifest);
     if (mismatch) throw new SiteError(`${manifestPath}: ${mismatch}`);
     files.add(insideRoot(root, manifestUrl));
+
+    // The picture on the style's tile in the Character tab, written by bin/make-tiles.js.
+    let tileUrl;
+    try {
+      tileUrl = resolveTileUrl(entry, indexUrl);
+    } catch (error) {
+      throw new SiteError(`${indexPath}: ${error.message}`);
+    }
+    if (tileUrl) {
+      const what = `the tile picture of style "${entry.id}"`;
+      await requireFile(realRoot, fileURLToPath(tileUrl), what);
+      const file = insideRoot(root, tileUrl);
+      if (GENERATED_FILES.includes(file)) {
+        throw new SiteError(`${indexPath}: ${what} is ${file}, which the build writes itself`);
+      }
+      files.add(file);
+    }
 
     for (const group of manifest.groups) {
       for (const option of group.options) {

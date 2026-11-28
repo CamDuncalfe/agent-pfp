@@ -9,7 +9,8 @@
     {
       "id": "alien",
       "name": "Alien",
-      "manifest": "styles/alien/manifest.json"
+      "manifest": "styles/alien/manifest.json",
+      "tile": "styles/alien/tile.png"
     }
   ],
   "comingSoon": [
@@ -31,12 +32,26 @@ The fixture styles are test data, so the builder doesn't offer them. [`fixtures/
 | `styles[].id` | string | The style's id. It is the `style` value of the style's manifest, and each id appears once. |
 | `styles[].name` | string | Name of the style's tile in the Character tab: the panel shows it for the picked style, and a screen reader reads it. |
 | `styles[].manifest` | string | Path of the style's `manifest.json`, with forward slashes. It is relative to the folder that holds the index's folder. For `styles/index.json` and `fixtures/index.json` that is the root of this repository. It follows the same character rules as a layer `src` in [manifest.md](manifest.md), so it cannot use `..` or point at another site. |
+| `styles[].tile` | string | Optional. Path of the picture on the style's tile in the Character tab, a `.png` file, relative to the same folder as a manifest path and under the same character rules. Each style in `styles/index.json` has one, `tile.png` next to its manifest. `npm run tiles` writes it, see [Tile pictures](#tile-pictures). |
 | `comingSoon` | array | Optional. The characters the Character tab shows with a "Coming soon" tag, in order. |
 | `comingSoon[].id` | string | The character's id, in the form of a style id. No style and no other coming-soon character has it. |
 | `comingSoon[].name` | string | The name under the tile's picture. |
 | `comingSoon[].picture` | string | Path of the tile's picture, a `.png` file, relative to the same folder as a manifest path and under the same character rules. |
 
-`validateStyleIndex(index)` in [`src/styles.js`](../src/styles.js) checks a parsed index and lists what is wrong with it. `resolveManifestUrl(entry, indexUrl)` turns an entry into the URL of its manifest, and `resolvePictureUrl(entry, indexUrl)` turns a coming-soon entry into the URL of its picture.
+`validateStyleIndex(index)` in [`src/styles.js`](../src/styles.js) checks a parsed index and lists what is wrong with it. `resolveManifestUrl(entry, indexUrl)` turns an entry into the URL of its manifest, `resolveTileUrl(entry, indexUrl)` into the URL of its tile picture, or null when it names none, and `resolvePictureUrl(entry, indexUrl)` turns a coming-soon entry into the URL of its picture.
+
+## Tile pictures
+
+A style's tile in the Character tab shows the picture the style opens with: its first tile in each group, cut to the middle square of the canvas and scaled down to 240 px a side when it is bigger. So the page doesn't load each style's layers to draw it, that picture is a file in the style's folder.
+
+```sh
+npm run tiles                               # each style in styles/index.json that names a tile
+node bin/make-tiles.js path/to/index.json   # another index
+```
+
+[`bin/make-tiles.js`](../bin/make-tiles.js) draws each picture from the style's layers with `basePicture` in [`src/builder-layout.js`](../src/builder-layout.js) and writes it at the entry's `tile` path, as RGB when it is opaque. `test/tiles.test.js` draws each picture again and fails when a file no longer matches, so run the script and commit the pictures after a change to a layer the style opens with. A change to another layer leaves the picture as it is.
+
+The page shows the file once the first style's preview is drawn. A picture that doesn't load leaves the tile blank, and the tile still opens the style. A style with no `tile`, like a local style, gets its picture from the thumbnail worker, which loads the style's manifest and opening layers to draw it.
 
 ## Coming-soon characters
 
@@ -52,7 +67,7 @@ A coming-soon character is a name and one flat picture. It is not a style: it ha
 - `?style=<id>` in the address opens that style. The address follows the Character tab, so a link opens the style that was on screen. After the style it carries each group's pick, which the README describes. Those picks open only with the style the address names: when it names an id the index doesn't list, the first style opens on its first tiles.
 - An id the index does not list opens the first style, and the page says which id it did not know.
 - The id of a coming-soon character opens the first style too, and the page says the character is coming soon.
-- When a style's manifest cannot be loaded, is not valid or belongs to another style id, the page says which style failed and why, and the style's tile stays blank. The Character tab keeps working. It opens with no tile checked, so picking the failed style's tile tries that style again, and the page shows no Size picker until a style is on screen.
+- When a style's manifest cannot be loaded, is not valid or belongs to another style id, the page says which style failed and why. The style's tile keeps its tile picture, which doesn't come from the manifest, and a style without one keeps a blank tile. The Character tab keeps working. It opens with no tile checked, so picking the failed style's tile tries that style again, and the page shows no Size picker until a style is on screen.
 
 ## Checking the styles
 
@@ -66,7 +81,7 @@ node bin/check-styles.js styles/index.json fixtures/index.json
 
 ## The static site
 
-`npm run build:site` runs `bin/build-site.js`, which writes the builder to `_site/` for GitHub Pages. It copies `web/`, `src/`, the index, each manifest the index lists, each layer those manifests name and the picture of each coming-soon character, and nothing else. It finds them with `resolveManifestUrl`, `resolveLayerUrl` and `resolvePictureUrl`, the rules the builder page uses. When the index or a manifest isn't valid, or a file it names is missing, it says what is wrong and exits with 1. It also exits with 1 when one of these files is a symlink that leads outside the repository, when `web/` or `src/` holds a symlink, or when a layer is at `index.html`, the page the build writes itself. A failed build leaves `_site/` empty.
+`npm run build:site` runs `bin/build-site.js`, which writes the builder to `_site/` for GitHub Pages. It copies `web/`, `src/`, the index, each manifest the index lists and the tile picture its entry names, each layer those manifests name and the picture of each coming-soon character, and nothing else. It finds them with `resolveManifestUrl`, `resolveTileUrl`, `resolveLayerUrl` and `resolvePictureUrl`, the rules the builder page uses. When the index or a manifest isn't valid, or a file it names is missing, it says what is wrong and exits with 1. It also exits with 1 when one of these files is a symlink that leads outside the repository, when `web/` or `src/` holds a symlink, or when a layer is at `index.html`, the page the build writes itself. A failed build leaves `_site/` empty.
 
 ## Styles kept outside the repository
 

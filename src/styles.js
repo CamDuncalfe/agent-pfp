@@ -17,7 +17,7 @@ const ID_PATTERN = /^[a-z][a-z0-9-]*$/;
  * picture for its tile. It has no manifest and no layers, so nothing opens
  * it, checks it or draws it as a style.
  *
- * @typedef {{ id: string, name: string, manifest: string }} StyleEntry
+ * @typedef {{ id: string, name: string, manifest: string, tile?: string }} StyleEntry
  * @typedef {{ id: string, name: string, picture: string }} ComingSoonEntry
  * @typedef {{ version: number, styles: StyleEntry[], comingSoon?: ComingSoonEntry[] }} StyleIndex
  */
@@ -65,6 +65,9 @@ export function validateStyleIndex(index) {
     }
     if (!isSafeRelativePath(entry.manifest) || !entry.manifest.endsWith('.json')) {
       errors.push(`${at}.manifest must be a relative path to a .json file inside the site`);
+    }
+    if (entry.tile !== undefined && (!isSafeRelativePath(entry.tile) || !entry.tile.endsWith(PICTURE_TYPE))) {
+      errors.push(`${at}.tile must be a relative path to a ${PICTURE_TYPE} file inside the site when it is there`);
     }
   });
   if (index.comingSoon !== undefined) {
@@ -149,13 +152,31 @@ export function resolveManifestUrl(entry, indexUrl) {
  * @returns {URL}
  */
 export function resolvePictureUrl(entry, indexUrl) {
-  if (!isSafeRelativePath(entry.picture)) {
-    throw new Error(`picture path "${entry.picture}" is not a relative path inside the site`);
+  return resolveIndexPath(entry.picture, indexUrl, 'picture');
+}
+
+/**
+ * The URL of the picture on a style's tile in the Character tab, given the
+ * URL of the index that lists the style, or null when the entry names none.
+ * The path follows the rule of a manifest path. bin/make-tiles.js writes
+ * the picture from the style's layers.
+ * @param {StyleEntry} entry
+ * @param {string | URL} indexUrl
+ * @returns {URL | null}
+ */
+export function resolveTileUrl(entry, indexUrl) {
+  return entry.tile === undefined ? null : resolveIndexPath(entry.tile, indexUrl, 'tile');
+}
+
+/** A path from the index, relative to the folder that holds the index's folder, and inside it. */
+function resolveIndexPath(path, indexUrl, what) {
+  if (!isSafeRelativePath(path)) {
+    throw new Error(`${what} path "${path}" is not a relative path inside the site`);
   }
   const root = styleRootUrl(indexUrl);
-  const url = new URL(entry.picture, root);
+  const url = new URL(path, root);
   if (url.origin !== root.origin || !url.pathname.startsWith(root.pathname)) {
-    throw new Error(`picture path "${entry.picture}" is outside the site`);
+    throw new Error(`${what} path "${path}" is outside the site`);
   }
   return url;
 }

@@ -10,8 +10,14 @@
  * The answer is { type: 'tiles', ticket, groupId, key, tiles } with tiles
  * as { value, width, height, data }, or { type: 'error', ticket, message }.
  *
- * The page also asks for the picture on each style's tile in the Character
- * tab: { kind: 'base', id, manifest, manifestUrl }. The worker draws it with
+ * The page only sends a group whose thumbnails are on screen or were
+ * (thumbnailGroups in src/builder-layout.js), so a trait tab's layers load
+ * when the tab first opens.
+ *
+ * A style whose index entry names a `tile` picture shows that file on its
+ * tile in the Character tab. For a style without one, a local style for
+ * one, the page asks the worker for the picture instead:
+ * { kind: 'base', id, manifest, manifestUrl }. The worker draws it with
  * basePicture and answers { type: 'base', id, width, height, data }, or
  * { type: 'base-error', id, message }. These requests have no ticket and are
  * never dropped. The style on screen reuses the layers its thumbnails
@@ -28,8 +34,34 @@
  */
 import { drawThumbnail, layerBounds, thumbnailSources, traitTiles } from '../src/thumbnails.js';
 import { BASE_POLL_MS, baseLayers, basePicture, mayDrawBase, reusesThumbnailLayers } from '../src/builder-layout.js';
-import { THUMBNAIL_LAYER_BYTES } from '../src/layer-cache.js';
+import { THUMBNAIL_LAYER_BYTES, createFileCache } from '../src/layer-cache.js';
 import { createLayerLoader } from './layers.js';
+
+/**
+ * The worker fetches no layer file itself. It asks the page with
+ * { type: 'file', url }, and the page answers from its file cache with
+ * { kind: 'file', url, file } or { kind: 'file', url, message }. One ask
+ * per file is in flight at a time, and a failed one is asked again next time.
+ * @type {Map<string, { resolve: (file: Blob) => void, reject: (error: Error) => void }>}
+ */
+const asked = new Map();
+const files = createFileCache(
+  (url) =>
+    new Promise((resolve, reject) => {
+      asked.set(url, { resolve, reject });
+      self.postMessage({ type: 'file', url });
+    }),
+);
+const readFile = (url) => files.get(url);
+
+/** The page's answer to an ask for a file. */
+function receiveFile({ url, file, message }) {
+  const waiting = asked.get(url);
+  if (!waiting) return;
+  asked.delete(url);
+  if (file) waiting.resolve(file);
+  else waiting.reject(new Error(message));
+}
 
 let latest = 0;
 /** The trait thumbnail requests. @type {object[]} */
@@ -44,7 +76,7 @@ let style = null;
 
 function styleFor(manifest, manifestUrl) {
   if (!style || style.manifestUrl !== manifestUrl) {
-    style = { manifestUrl, layers: createLayerLoader(manifest, manifestUrl, THUMBNAIL_LAYER_BYTES), bounds: new Map() };
+    style = { manifestUrl, layers: createLayerLoader(manifest, manifestUrl, THUMBNAIL_LAYER_BYTES, readFile), bounds: new Map() };
   }
   return style;
 }
@@ -86,7 +118,7 @@ async function drawBase(request) {
   const { manifest, manifestUrl } = request;
   const layers = reusesThumbnailLayers(style?.manifestUrl ?? null, manifestUrl)
     ? style.layers
-    : createLayerLoader(manifest, manifestUrl, THUMBNAIL_LAYER_BYTES);
+    : createLayerLoader(manifest, manifestUrl, THUMBNAIL_LAYER_BYTES, readFile);
   const sources = baseLayers(manifest).map(({ option }) => option.src);
   const loaded = new Map(await Promise.all(sources.map(async (src) => [src, await layers.get(src)])));
   // Trait thumbnails go first: composite while none is running or waiting, or once the wait has reached its limit.
@@ -130,6 +162,10 @@ async function run() {
 
 self.addEventListener('message', (event) => {
   const request = event.data;
+  if (request.kind === 'file') {
+    receiveFile(request);
+    return;
+  }
   if (request.kind === 'base') {
     baseQueue.push(request);
     if (!basesRunning) runBases();
