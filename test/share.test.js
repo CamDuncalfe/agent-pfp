@@ -1,0 +1,196 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { REDIRECT_PAGE, buildSite } from '../bin/build-site.js';
+import { makeShareImages } from '../bin/make-share-images.js';
+import { CARD, CARD_PICKS, DESCRIPTION, ICON, SHARE_TITLE, SITE_URL } from '../src/brand.js';
+import { readPng } from '../src/png.js';
+import { CARD_URL, pickRect, rectHeight } from '../src/share.js';
+
+const repo = fileURLToPath(new URL('..', import.meta.url));
+
+/** A copy of the card's picks with one changed. */
+function picksWith(index, change) {
+  return CARD_PICKS.map((pick, at) => {
+    const copy = { style: pick.style, selection: { ...pick.selection }, rect: { ...pick.rect } };
+    if (at === index) change(copy);
+    return copy;
+  });
+}
+
+test('package.json runs bin/make-share-images.js', async () => {
+  const pkg = JSON.parse(await readFile(join(repo, 'package.json'), 'utf8'));
+  assert.equal(pkg.scripts['share-images'], 'node bin/make-share-images.js');
+});
+
+test('the card is two rows of four 300 x 315 cells, and each rectangle has a cell\'s shape', () => {
+  assert.equal(CARD_PICKS.length, 8);
+  assert.deepEqual([CARD.width, CARD.height, CARD.columns, CARD.rows, CARD.cellWidth, CARD.cellHeight], [1200, 630, 4, 2, 300, 315]);
+  assert.deepEqual(
+    CARD_PICKS.map((pick) => pick.style),
+    ['alien', 'bear', 'penguin', 'fox', 'duck', 'rabbit', 'raccoon', 'cyclops'],
+  );
+  for (const pick of CARD_PICKS) {
+    assert.equal(rectHeight(pick.rect.width) / pick.rect.width, CARD.cellHeight / CARD.cellWidth, pick.style);
+  }
+  assert.equal(CARD_URL, 'https://camduncalfe.github.io/agent-pfp/web/card.png');
+});
+
+test('the pictures in web/ match the layers: the card and the three icons drawn again give the same pixels', async () => {
+  const images = await makeShareImages({ root: repo });
+  assert.deepEqual(
+    images.map(({ file, raster }) => [file, raster.width, raster.height]),
+    [
+      ['web/card.png', 1200, 630],
+      ['web/icon-16.png', 16, 16],
+      ['web/icon-32.png', 32, 32],
+      ['web/apple-touch-icon.png', 180, 180],
+    ],
+  );
+  for (const { file, raster } of images) {
+    const saved = await readPng(join(repo, ...file.split('/')));
+    assert.equal(`${saved.width}x${saved.height}`, `${raster.width}x${raster.height}`, `${file} has the size it is drawn at`);
+    // Compare without printing a million bytes when they differ.
+    const differ = Buffer.compare(Buffer.from(saved.data), Buffer.from(raster.data)) !== 0;
+    assert.ok(!differ, `${file} doesn't match the layers. Run npm run share-images and commit the result.`);
+  }
+});
+
+test('the card is opaque, so no cell shows through', async () => {
+  const card = await readPng(join(repo, 'web', 'card.png'));
+  for (let i = 3; i < card.data.length; i += 4) {
+    if (card.data[i] !== 255) assert.fail(`pixel ${(i - 3) / 4} of web/card.png is see-through`);
+  }
+});
+
+test('a pick that names an option its style does not have fails', async () => {
+  const picks = picksWith(1, (pick) => {
+    pick.selection.headwear = 'tinfoil-hat'; // the alien has it, the bear doesn't
+  });
+  await assert.rejects(makeShareImages({ root: repo, picks }), /card cell 2 \(bear\): group "headwear" has no option "tinfoil-hat"/);
+});
+
+test('a pick that names a group its style does not have fails', async () => {
+  // Cell 2 has no mouth, because the bear has no mouth group.
+  const picks = picksWith(1, (pick) => {
+    pick.selection.mouth = 'toothpick';
+  });
+  await assert.rejects(makeShareImages({ root: repo, picks }), /card cell 2 \(bear\): selection names unknown group "mouth"/);
+});
+
+test('a pick that leaves out a group with a choice fails, and one that leaves out the character keeps its one option', async () => {
+  assert.ok(CARD_PICKS.every((pick) => !Object.hasOwn(pick.selection, 'character')));
+  const picks = picksWith(0, (pick) => {
+    delete pick.selection.eyewear; // optional, but the pick has to say "none" with null
+  });
+  await assert.rejects(makeShareImages({ root: repo, picks }), /card cell 1 \(alien\): the pick doesn't say what to use in group "eyewear"/);
+});
+
+test('a pick of a style the index does not list fails', async () => {
+  const picks = picksWith(7, (pick) => {
+    pick.style = 'dragon';
+  });
+  await assert.rejects(makeShareImages({ root: repo, picks }), /lists no style "dragon"/);
+});
+
+test('a rectangle that leaves the canvas fails', async (t) => {
+  const cases = [
+    ['right edge', { x: 400, y: 20, width: 700 }, /card cell 1 \(alien\): the rectangle 400, 20, 700 x 735 leaves the 1024x1024 canvas/],
+    ['bottom edge', { x: 150, y: 300, width: 700 }, /leaves the 1024x1024 canvas/],
+    ['left of the canvas', { x: -1, y: 20, width: 700 }, /not whole pixels/],
+    ['height not whole pixels', { x: 150, y: 20, width: 701 }, /not whole pixels/],
+  ];
+  for (const [name, rect, error] of cases) {
+    await t.test(name, async () => {
+      const picks = picksWith(0, (pick) => {
+        pick.rect = rect;
+      });
+      await assert.rejects(makeShareImages({ root: repo, picks }), error);
+    });
+  }
+});
+
+test('a rectangle that touches the canvas edge is inside it', () => {
+  const manifest = { canvas: { width: 1024, height: 1024 } };
+  assert.deepEqual(pickRect({ rect: { x: 324, y: 289, width: 700 } }, manifest, 'edge'), { x: 324, y: 289, width: 700, height: 735 });
+  assert.throws(() => pickRect({ rect: { x: 325, y: 289, width: 700 } }, manifest, 'edge'), /leaves the 1024x1024 canvas/);
+});
+
+/** The share tags of a page, as [tag, key, value] in the order they appear. */
+function readShareTags(html) {
+  const head = /<head>([\s\S]*?)<\/head>/.exec(html)[1];
+  const tags = [];
+  for (const match of head.matchAll(/<meta (name|property)="([^"]+)" content="([^"]*)" \/>/g)) {
+    tags.push(['meta', match[2], match[3]]);
+  }
+  for (const match of head.matchAll(/<link rel="(icon|apple-touch-icon)"([^>]*)\/>/g)) {
+    const sizes = /sizes="([^"]+)"/.exec(match[2])?.[1];
+    const href = /href="([^"]+)"/.exec(match[2])?.[1];
+    tags.push([match[1], sizes, href]);
+  }
+  return tags.filter(([kind, key]) => kind !== 'meta' || key !== 'viewport');
+}
+
+const unescape = (text) => text.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+/** What each page has to have, from src/brand.js. */
+function expectedTags(pageFolder) {
+  return [
+    ['meta', 'description', DESCRIPTION],
+    ['meta', 'og:title', SHARE_TITLE],
+    ['meta', 'og:description', DESCRIPTION],
+    ['meta', 'og:type', 'website'],
+    ['meta', 'og:url', SITE_URL],
+    ['meta', 'og:image', `${SITE_URL}web/card.png`],
+    ['meta', 'og:image:width', String(CARD.width)],
+    ['meta', 'og:image:height', String(CARD.height)],
+    ['meta', 'og:image:alt', CARD.alt],
+    ['meta', 'twitter:card', 'summary_large_image'],
+    ['icon', '16x16', `${pageFolder}icon-16.png`],
+    ['icon', '32x32', `${pageFolder}icon-32.png`],
+    ['apple-touch-icon', '180x180', `${pageFolder}apple-touch-icon.png`],
+  ];
+}
+
+test('the builder page and the entry page have the share tags from src/brand.js', async () => {
+  const builder = await readFile(join(repo, 'web', 'index.html'), 'utf8');
+  const pages = [
+    ['web/index.html', builder, ''],
+    ['the entry page', REDIRECT_PAGE, 'web/'],
+  ];
+  assert.equal(SITE_URL, 'https://camduncalfe.github.io/agent-pfp/');
+  for (const [name, html, folder] of pages) {
+    const tags = readShareTags(html).map(([kind, key, value]) => [kind, key, unescape(value)]);
+    assert.deepEqual(tags, expectedTags(folder), name);
+  }
+  // The icon files are the ones the script writes.
+  assert.deepEqual(
+    ICON.files.map(({ file }) => file),
+    ['web/icon-16.png', 'web/icon-32.png', 'web/apple-touch-icon.png'],
+  );
+});
+
+test('in the built site each icon link of both pages leads to a file the site holds', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'agent-pfp-share-'));
+  try {
+    await buildSite({ root: repo, out });
+    for (const [page, folder] of [['index.html', ''], ['web/index.html', 'web/']]) {
+      const html = await readFile(join(out, ...page.split('/')), 'utf8');
+      const links = readShareTags(html).filter(([kind]) => kind !== 'meta');
+      assert.equal(links.length, 3, page);
+      for (const [, sizes, href] of links) {
+        assert.ok(!href.startsWith('/') && !/^[a-z]+:/i.test(href), `${page}: ${href} is relative`);
+        const icon = await readPng(join(out, ...`${folder}${href}`.split('/')));
+        assert.equal(`${icon.width}x${icon.height}`, sizes, `${page}: ${href}`);
+      }
+    }
+    const card = await readPng(join(out, 'web', 'card.png'));
+    assert.equal(`${card.width}x${card.height}`, '1200x630');
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
+});
