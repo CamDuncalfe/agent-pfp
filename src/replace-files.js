@@ -7,8 +7,16 @@
  * and renamed into place, and a rename replaces the entry at the path: a file
  * that was there keeps its bytes, also when it is a hard link to a layer or
  * to a file outside the repository.
+ *
+ * Every step that touches a path checks first that the path is still where
+ * it was checked: the folder is the same folder (its real path and its
+ * device and inode), not a symlink, and inside the root. A file the module
+ * made is only renamed or removed while it is still that file (its device
+ * and inode). When a check fails, the path is left alone and the error says
+ * so. Node can't act relative to an open folder, so a swap in the instant
+ * between a check and the step itself is not caught.
  */
-import { lstat, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, sep } from 'node:path';
 
 /** Whether `path` is inside the folder `root`, both real paths. */
@@ -17,13 +25,12 @@ function isInside(root, path) {
   return rel !== '' && !isAbsolute(rel) && !rel.split(sep).includes('..');
 }
 
-/** The path is a symlink. A path with nothing at it is not. */
-async function isSymlink(path) {
-  const info = await lstat(path).catch((error) => {
+/** The lstat of a path, or null when nothing is there. */
+async function lstatIfThere(path) {
+  return lstat(path).catch((error) => {
     if (error.code === 'ENOENT') return null;
     throw error;
   });
-  return info?.isSymbolicLink() ?? false;
 }
 
 /** The bytes of the file at a path, or null when nothing is there. */
@@ -34,79 +41,149 @@ async function readIfThere(path) {
   });
 }
 
+/** A file's identity: the same device and inode is the same file. */
+const identity = (info) => ({ dev: info.dev, ino: info.ino });
+const sameFile = (info, id) => info !== null && info.dev === id.dev && info.ino === id.ino;
+
 /**
- * Throw when a file may not be written now: its folder or its own path is a
- * symlink, something other than a file is at its path, or its folder is not
- * inside `root` once each symlink on the way is followed.
+ * Check a file's place and record its folder: throw when the folder or the
+ * path is a symlink, something other than a file is at the path, or the
+ * folder is not inside `root` once each symlink on the way is followed.
  * @param {{ path: string, root: string }} file
+ * @returns {Promise<{ real: string, id: { dev: number, ino: number } }>} the folder as it is now
  */
 async function checkPlace({ path, root }) {
-  for (const candidate of [dirname(path), path]) {
-    if (await isSymlink(candidate)) throw new Error(`${candidate} is a symlink, and the pictures are only written into the repository`);
+  const folder = dirname(path);
+  for (const candidate of [folder, path]) {
+    if ((await lstatIfThere(candidate))?.isSymbolicLink()) {
+      throw new Error(`${candidate} is a symlink, and the pictures are only written into the repository`);
+    }
   }
-  const info = await lstat(path).catch(() => null);
+  const info = await lstatIfThere(path);
   if (info && !info.isFile()) throw new Error(`${path} is not a file, so no picture is written`);
-  const folder = await realpath(dirname(path));
+  const real = await realpath(folder);
   const realRoot = await realpath(root);
-  if (!isInside(realRoot, folder) && folder !== realRoot) {
-    throw new Error(`${dirname(path)} leads to ${folder}, which is outside ${realRoot}, so no picture is written`);
+  if (!isInside(realRoot, real) && real !== realRoot) {
+    throw new Error(`${folder} leads to ${real}, which is outside ${realRoot}, so no picture is written`);
   }
+  return { real, id: identity(await stat(folder)) };
+}
+
+/**
+ * Throw when a path is no longer in the folder that was checked: its folder
+ * is a symlink now, another folder, or its real path moved. With `made`, the
+ * path also has to hold that file, the one this module made.
+ * @param {string} path
+ * @param {{ real: string, id: { dev: number, ino: number } }} folder as checkPlace recorded it
+ * @param {{ dev: number, ino: number }} [made]
+ */
+async function checkStill(path, folder, made) {
+  const at = dirname(path);
+  const now = await lstatIfThere(at);
+  if (now === null || now.isSymbolicLink() || !sameFile(now, folder.id)) throw new Error(`${at} is not the folder that was checked`);
+  if ((await realpath(at)) !== folder.real) throw new Error(`${at} no longer leads to ${folder.real}`);
+  if (made && !sameFile(await lstatIfThere(path), made)) throw new Error(`${path} is not the file this run made`);
 }
 
 /**
  * Write each file, all of them or none.
  *
- * Before it writes anything, it checks each place (checkPlace). Then it
+ * It checks each place first (checkPlace) and records each folder. Then it
  * writes every file to a new file next to its path, which fails rather than
- * follow anything already at that name. Only when all of them are written
- * does it rename each into place. It checks each folder again right before
- * the new file is written there and right before the rename, so a folder
- * swapped for a symlink after the first check is refused then. When a check
- * or a rename fails, it puts back each file it replaced, the same way, removes
- * each one that wasn't there before and removes the new files, so the old
- * set stays as it was.
+ * follow anything already at that name, and records which file it made.
+ * Only when all of them are written does it rename each into place. Before
+ * each step it checks the place again (checkStill), so a folder swapped
+ * after the first check is refused then.
+ *
+ * When a step fails, it undoes what it did, each undo checked the same way:
+ * it puts back each file it replaced, through a new file and a rename,
+ * removes each one that wasn't there before and removes the new files it
+ * made. A path whose check fails is left alone, and the error names it.
  *
  * @param {{ path: string, bytes: Uint8Array, root: string }[]} files `root` is the folder the file has to stay in
  * @param {{ rename?: typeof rename, beforeRename?: (path: string) => Promise<void> | void }} [io]
  *   a test passes a rename that fails, or a step that runs just before a rename
  */
 export async function replaceFiles(files, { rename: move = rename, beforeRename } = {}) {
-  for (const file of files) await checkPlace(file);
+  const folders = [];
+  for (const file of files) folders.push(await checkPlace(file));
 
   const temporaries = files.map(({ path }) => `${path}.${process.pid}.tmp`);
-  const removeTemporaries = () => Promise.all(temporaries.map((temporary) => rm(temporary, { force: true })));
+  /** The new file made at each temporary name, until it is renamed. */
+  const made = files.map(() => null);
+  /** The file renamed into each path, the one this run put there. */
+  const placed = files.map(() => null);
+  const leftAlone = [];
+
+  /** Run one undo step after its check, or leave the path alone and note why. */
+  const undo = async (path, step) => {
+    try {
+      await step();
+    } catch (error) {
+      leftAlone.push(`${path} (${error.message})`);
+    }
+  };
+  const removeMade = async () => {
+    for (const [index, id] of made.entries()) {
+      if (id === null) continue;
+      await undo(temporaries[index], async () => {
+        await checkStill(temporaries[index], folders[index], id);
+        await rm(temporaries[index]);
+      });
+      made[index] = null;
+    }
+  };
+  const fail = (error) => {
+    if (leftAlone.length === 0) return error;
+    return new Error(`${error.message}. The undo left these paths alone: ${leftAlone.join('; ')}`, { cause: error });
+  };
+
   let originals;
   try {
     for (const [index, file] of files.entries()) {
-      await checkPlace(file);
+      await checkStill(file.path, folders[index]);
       // 'wx' makes a new file and fails when anything is at that name, a symlink included.
       await writeFile(temporaries[index], file.bytes, { flag: 'wx' });
+      made[index] = identity(await lstat(temporaries[index]));
     }
     originals = await Promise.all(files.map(({ path }) => readIfThere(path)));
   } catch (error) {
-    await removeTemporaries();
-    throw error;
+    await removeMade();
+    throw fail(error);
   }
 
-  const replaced = [];
   try {
     for (const [index, file] of files.entries()) {
       await beforeRename?.(file.path);
       await checkPlace(file);
+      await checkStill(temporaries[index], folders[index], made[index]);
       await move(temporaries[index], file.path);
-      replaced.push(index);
+      placed[index] = made[index];
+      made[index] = null;
     }
   } catch (error) {
-    for (const index of replaced) {
+    for (const [index, id] of placed.entries()) {
+      if (id === null) continue;
       const { path } = files[index];
       if (originals[index] === null) {
-        await rm(path, { force: true });
-      } else {
-        await writeFile(temporaries[index], originals[index], { flag: 'wx' });
-        await rename(temporaries[index], path);
+        await undo(path, async () => {
+          await checkStill(path, folders[index], id);
+          await rm(path);
+        });
+        continue;
       }
+      await undo(path, async () => {
+        await checkStill(path, folders[index], id);
+        await writeFile(temporaries[index], originals[index], { flag: 'wx' });
+        const back = identity(await lstat(temporaries[index]));
+        made[index] = back;
+        await checkStill(path, folders[index], id);
+        await checkStill(temporaries[index], folders[index], back);
+        await rename(temporaries[index], path);
+        made[index] = null;
+      });
     }
-    await removeTemporaries();
-    throw error;
+    await removeMade();
+    throw fail(error);
   }
 }

@@ -93,18 +93,74 @@ test('when a later rename fails, the old set is put back', async (t) => {
   assert.deepEqual(await listed(join(root, 'pictures')), ['a.png']);
 });
 
-test('a folder swapped for a symlink after the first check is refused at the rename, and nothing outside changes', async (t) => {
+test('a folder swapped for a symlink after the first check is refused at the rename, and the cleanup touches nothing outside', async (t) => {
   const { root, outside, files } = await place(t);
   await writeFile(join(root, 'pictures', 'a.png'), 'old a');
-  const victim = join(outside, 'a.png');
-  await writeFile(victim, 'victim');
+  // Outside: a file at the path and one with the name of the new file the run makes.
+  const temporary = `a.png.${process.pid}.tmp`;
+  await writeFile(join(outside, 'a.png'), 'victim');
+  await writeFile(join(outside, temporary), 'victim temp');
   // Right before the first rename, the checked folder goes and a symlink to the outside folder takes its place.
   const swap = async () => {
     await rename(join(root, 'pictures'), join(root, 'moved'));
     await symlink(outside, join(root, 'pictures'));
   };
-  await assert.rejects(replaceFiles(files(['a.png']), { beforeRename: swap }), /pictures is a symlink/);
-  assert.equal(await readFile(victim, 'utf8'), 'victim');
-  assert.deepEqual(await listed(outside), ['a.png']);
+  const error = await replaceFiles(files(['a.png']), { beforeRename: swap }).catch((caught) => caught);
+  assert.match(error.message, /pictures is a symlink/);
+  // The cleanup doesn't remove the new file through the symlink. It leaves that path alone and says so.
+  assert.match(error.message, new RegExp(`left these paths alone: .*${temporary.replaceAll('.', '\\.')} \\(.*pictures is not the folder that was checked\\)`));
+  assert.equal(await readFile(join(outside, 'a.png'), 'utf8'), 'victim');
+  assert.equal(await readFile(join(outside, temporary), 'utf8'), 'victim temp');
+  assert.deepEqual(await listed(outside), ['a.png', temporary]);
+  // The moved folder keeps its old file, and the new file the run made there.
   assert.equal(await readFile(join(root, 'moved', 'a.png'), 'utf8'), 'old a');
+  assert.deepEqual(await listed(join(root, 'moved')), ['a.png', temporary]);
+});
+
+test('a put-back whose folder was swapped leaves the path alone, and nothing outside changes', async (t) => {
+  const { root, outside, files } = await place(t);
+  await writeFile(join(root, 'pictures', 'a.png'), 'old a');
+  const outsideNames = ['a.png', 'b.png', `a.png.${process.pid}.tmp`, `b.png.${process.pid}.tmp`];
+  for (const name of outsideNames) await writeFile(join(outside, name), `victim ${name}`);
+  // a.png is renamed into place. Before b.png's rename the folder is swapped, so the run fails and has to put a.png back.
+  const swap = async (path) => {
+    if (!path.endsWith('b.png')) return;
+    await rename(join(root, 'pictures'), join(root, 'moved'));
+    await symlink(outside, join(root, 'pictures'));
+  };
+  const error = await replaceFiles(files(['a.png', 'b.png']), { beforeRename: swap }).catch((caught) => caught);
+  assert.match(error.message, /pictures is a symlink/);
+  // The put-back of a.png and the removal of b.png's new file are both refused and named.
+  assert.match(error.message, /left these paths alone: .*pictures\/a\.png \(.*not the folder that was checked\)/);
+  assert.match(error.message, /b\.png\.\d+\.tmp \(.*not the folder that was checked\)/);
+  for (const name of outsideNames) assert.equal(await readFile(join(outside, name), 'utf8'), `victim ${name}`, name);
+  // In the moved folder a.png keeps the new picture: it couldn't be put back, and the error says so.
+  assert.equal(await readFile(join(root, 'moved', 'a.png'), 'utf8'), 'new a.png');
+});
+
+test('a new file that is no longer the one the run made is not removed', async (t) => {
+  const { root, files } = await place(t);
+  const temporary = join(root, 'pictures', `b.png.${process.pid}.tmp`);
+  let calls = 0;
+  // The first rename fails, and by then something else has taken the new file's name.
+  const failFirst = async () => {
+    calls += 1;
+    await rm(temporary);
+    await writeFile(temporary, 'someone else');
+    throw new Error('rename failed');
+  };
+  const error = await replaceFiles(files(['b.png']), { rename: failFirst }).catch((caught) => caught);
+  assert.equal(calls, 1);
+  assert.match(error.message, /rename failed\. The undo left these paths alone: .*b\.png\.\d+\.tmp \(.*is not the file this run made\)/);
+  assert.equal(await readFile(temporary, 'utf8'), 'someone else');
+});
+
+test('a file already at the new file\'s name is not made, and the cleanup doesn\'t remove it', async (t) => {
+  const { root, files } = await place(t);
+  const taken = join(root, 'pictures', `b.png.${process.pid}.tmp`);
+  await writeFile(taken, 'not ours');
+  await assert.rejects(replaceFiles(files(['a.png', 'b.png'])), { code: 'EEXIST' });
+  assert.equal(await readFile(taken, 'utf8'), 'not ours');
+  // a.png's new file was made and is removed: the folder holds what it held before.
+  assert.deepEqual(await listed(join(root, 'pictures')), [`b.png.${process.pid}.tmp`]);
 });
