@@ -1111,5 +1111,179 @@
     "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; frog: a sample of 2000 different ones out of 2560, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
     "taste": null,
     "post": null
+  },
+  {
+    "pr": 112,
+    "url": "https://github.com/CamDuncalfe/agent-pfp/pull/112",
+    "mergedAt": "2026-11-28T20:16:05Z",
+    "merge": "42a24470f4c592dd03374fa18af893f46261ba09",
+    "tickets": [
+      108
+    ],
+    "day": null,
+    "review": "findings",
+    "caught": [
+      {
+        "severity": "Medium",
+        "title": "Rapid picks can stop the preview drawing",
+        "fixedIn": "3374a3d7cd9e54ca6e8b4b93b40dc1e6b56d5f02"
+      },
+      {
+        "severity": "Medium",
+        "title": "Link-pick rule untested outside the page",
+        "fixedIn": "3374a3d7cd9e54ca6e8b4b93b40dc1e6b56d5f02"
+      },
+      {
+        "severity": "Medium",
+        "title": "Failed styles leave stale picks in the URL",
+        "fixedIn": "3374a3d7cd9e54ca6e8b4b93b40dc1e6b56d5f02"
+      },
+      {
+        "severity": "Medium",
+        "title": "Changed pictures still say Link copied",
+        "fixedIn": "3374a3d7cd9e54ca6e8b4b93b40dc1e6b56d5f02"
+      }
+    ],
+    "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; frog: a sample of 2000 different ones out of 2560, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
+    "taste": null,
+    "post": null
+  },
+  {
+    "pr": 114,
+    "url": "https://github.com/CamDuncalfe/agent-pfp/pull/114",
+    "mergedAt": "2026-11-28T20:28:33Z",
+    "merge": "50e8d3da6aa1da622747c1fe790858601f38b2fe",
+    "tickets": [
+      111
+    ],
+    "day": null,
+    "review": "findings",
+    "caught": [
+      {
+        "severity": "Medium",
+        "title": "Hiding the button can strand keyboard focus",
+        "fixedIn": "4ab6e2db44d88aad32bfcfacacdf6773523b2e5a"
+      },
+      {
+        "severity": "Medium",
+        "title": "Returning to the preview hides focus",
+        "fixedIn": "4ab6e2db44d88aad32bfcfacacdf6773523b2e5a"
+      },
+      {
+        "severity": "Medium",
+        "title": "Style changes leave a blank preview button",
+        "fixedIn": "4ab6e2db44d88aad32bfcfacacdf6773523b2e5a"
+      }
+    ],
+    "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; frog: a sample of 2000 different ones out of 2560, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
+    "taste": null,
+    "post": null
+  },
+  {
+    "pr": 113,
+    "url": "https://github.com/CamDuncalfe/agent-pfp/pull/113",
+    "mergedAt": "2026-11-28T20:58:17Z",
+    "merge": "53ab81a562d80e8c0b5d0888f4287cda05982ed8",
+    "tickets": [
+      110
+    ],
+    "day": null,
+    "review": "findings",
+    "caught": [
+      {
+        "severity": "Medium",
+        "title": "A failed run leaves mixed share images",
+        "fixedIn": "f03822c97d1489c02a62126410d4fe60b779443c"
+      },
+      {
+        "severity": "Medium",
+        "title": "Share images can contain outside files",
+        "fixedIn": "f03822c97d1489c02a62126410d4fe60b779443c"
+      },
+      {
+        "severity": "Medium",
+        "title": "The path test no longer checks the redirect's target",
+        "fixedIn": "f03822c97d1489c02a62126410d4fe60b779443c"
+      },
+      {
+        "severity": "Medium",
+        "title": "A checkout can redirect image writes",
+        "fixedIn": "f25c4eb86b4758321e8bc0ce9cc50f9dc535a895"
+      },
+      {
+        "severity": "Medium",
+        "title": "Share copy in the builder page can drift from the module",
+        "fixedIn": "f25c4eb86b4758321e8bc0ce9cc50f9dc535a895"
+      },
+      {
+        "severity": "Medium",
+        "title": "Absolute share URLs break the relative-path rule",
+        "fixedIn": "f03822c97d1489c02a62126410d4fe60b779443c"
+      },
+      {
+        "severity": "Medium",
+        "title": "Preview pixels bypass the render check",
+        "fixedIn": "f25c4eb86b4758321e8bc0ce9cc50f9dc535a895"
+      },
+      {
+        "severity": "Medium",
+        "title": "The card describes clothes it does not show",
+        "fixedIn": "f25c4eb86b4758321e8bc0ce9cc50f9dc535a895"
+      }
+    ],
+    "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; frog: a sample of 2000 different ones out of 2560, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
+    "taste": null,
+    "post": null
+  },
+  {
+    "pr": 115,
+    "url": "https://github.com/CamDuncalfe/agent-pfp/pull/115",
+    "mergedAt": "2026-11-28T22:31:43Z",
+    "merge": "e16b2d804ad20b9bbb3c73a28900c97781291572",
+    "tickets": [
+      109
+    ],
+    "day": null,
+    "review": "findings",
+    "caught": [
+      {
+        "severity": "High",
+        "title": "Failed tile writes can delete outside files",
+        "fixedIn": "dcc1d301d03e6303c5ff8a85ab5a2f18455aef93"
+      },
+      {
+        "severity": "High",
+        "title": "Tile generation can erase linked files",
+        "fixedIn": "bde8c67bc6e72996ba55852f0127ee8d425e9edf"
+      },
+      {
+        "severity": "High",
+        "title": "Switching styles can show old thumbnails",
+        "fixedIn": "975f9ffa17465b45337f00fec259b2c7e86131d1"
+      },
+      {
+        "severity": "Medium",
+        "title": "Failed writes leave partial picture files",
+        "fixedIn": "1ea33e2bb14e735c6dc345c1c0f65e61a248063b"
+      },
+      {
+        "severity": "Medium",
+        "title": "A directory swap can redirect tile writes",
+        "fixedIn": "bde8c67bc6e72996ba55852f0127ee8d425e9edf"
+      },
+      {
+        "severity": "Medium",
+        "title": "A crafted tile can erase outside files",
+        "fixedIn": "975f9ffa17465b45337f00fec259b2c7e86131d1"
+      },
+      {
+        "severity": "Medium",
+        "title": "Tile generation can erase source layers",
+        "fixedIn": "975f9ffa17465b45337f00fec259b2c7e86131d1"
+      }
+    ],
+    "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; frog: a sample of 2000 different ones out of 2560, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
+    "taste": null,
+    "post": null
   }
 ]
