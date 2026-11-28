@@ -1165,6 +1165,80 @@ label.tile:not(.swatch):has(input:focus-visible) {
   }
 }
 
+/* ---- Small preview ---------------------------------------------------- */
+
+/*
+ * On a page under 900 px, a 96 px copy of the preview pinned 12 px from the
+ * top and the right of the screen while the big picture is out of view.
+ * src/mini-preview.js says when, and web/builder.js adds the shown class.
+ * It is a card: the outline, the tile radius and the hard shadow, with a
+ * 4 px ring of paper around it and its shadow, so it stands apart from
+ * whatever scrolls under it. It is fixed to the screen, so nothing else
+ * moves when it comes or goes. While it is gone it waits above the top of
+ * the screen, hidden, and it slides down from there. web/builder.js makes
+ * it inert as soon as it starts to go, so the keyboard, a tap and a screen
+ * reader don't reach it while it slides out. When the focus moves from it
+ * to the preview's section, that section gets the page's focus ring. With reduced motion on, the rule at the
+ * end turns the slide off, so it appears and goes in place.
+ */
+.mini-preview {
+  position: fixed;
+  z-index: 10;
+  top: 12px;
+  right: 12px;
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  border: var(--stroke);
+  border-radius: var(--r-tile);
+  overflow: hidden;
+  background: var(--card);
+  box-shadow:
+    var(--lift),
+    0 0 0 4px var(--paper),
+    0 4px 0 4px var(--paper);
+  cursor: pointer;
+  visibility: hidden;
+  transform: translateY(calc(-100% - 24px));
+  transition:
+    transform 0.3s var(--ease-out),
+    visibility 0s linear 0.3s;
+}
+
+.mini-preview.shown {
+  visibility: visible;
+  transform: none;
+  transition:
+    transform 0.3s var(--ease-out),
+    visibility 0s;
+}
+
+.mini-preview.round {
+  border-radius: 50%;
+}
+
+#mini-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Round, it shows the middle square like the Circle switch on the big preview. */
+.mini-preview.round #mini-canvas {
+  object-fit: cover;
+}
+
+#mini-canvas.pixel-art {
+  image-rendering: pixelated;
+}
+
+@media (min-width: 900px) {
+  .mini-preview {
+    display: none;
+  }
+}
+
 /* With reduced motion on, nothing moves: no settle, no sparkle, no pop. */
 @media (prefers-reduced-motion: reduce) {
   *,

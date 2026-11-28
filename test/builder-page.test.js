@@ -508,7 +508,10 @@ test('a click on a tile redraws the preview with a settle, and a lock, the Circl
 test('the preview and the download draw every picked layer, and only the thumbnails leave out the groups drawn over', async () => {
   const js = await read('builder.js');
   assert.match(js, /const rasters = await Promise\.all\(layers\.map\(\(\{ option \}\) => layerCache\.get\(option\.src\)\)\);/);
-  assert.match(js, /const picture = compositeLayers\(width, height, rasters\);\n\s*putPicture\(previewEl, picture\);\n\s*setFinished\(picture\);/);
+  assert.match(
+    js,
+    /const picture = compositeLayers\(width, height, rasters\);\n\s*putPicture\(previewEl, picture\);\n(?:\s*\/\/.*\n)?\s*putPicture\(miniCanvasEl, picture\);\n\s*miniHasPicture = true;\n\s*updateMiniPreview\(\);\n\s*setFinished\(picture\);/,
+  );
   assert.match(js, /if \(!plan\.scaled\) return previewEl;\n\s*const picture = pictureToSave\(finished, plan\);/);
   // The page never filters layers by over. That is drawThumbnail's job, in the worker.
   assert.doesNotMatch(js, /thumbnailLayers|coversInThumbnails|\.over\b/);
@@ -525,7 +528,7 @@ test('a group with one choice gets no tiles, no Lock and no thumbnails on the pa
 test('at 900 px and wider the preview column stays in view, and below that the page scrolls as one', async () => {
   const css = plain(await read('builder.css'));
   const html = await read('index.html');
-  const column = /<section class="stage-column" aria-label="Preview">([\s\S]*?)<\/section>/.exec(html);
+  const column = /<section class="stage-column" aria-label="Preview"[^>]*>([\s\S]*?)<\/section>/.exec(html);
   assert.ok(column, 'the preview section has the class');
   for (const id of ['swatches', 'preview', 'circle', 'randomize', 'download', 'reset', 'size']) {
     assert.match(column[1], new RegExp(`id="${id}"`), id);
