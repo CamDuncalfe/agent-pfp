@@ -1,17 +1,82 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { REDIRECT_PAGE, buildSite } from '../bin/build-site.js';
-import { makeShareImages } from '../bin/make-share-images.js';
+import { makeShareImages, writeShareImages } from '../bin/make-share-images.js';
 import { CARD, CARD_PICKS, DESCRIPTION, ICON, SHARE_TITLE, SITE_URL } from '../src/brand.js';
+import { createRaster } from '../src/composite.js';
 import { readPng } from '../src/png.js';
-import { CARD_URL, pickRect, rectHeight } from '../src/share.js';
+import { CARD_URL, pickRect, rectHeight, shareTags } from '../src/share.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
+
+test('the head of web/index.html holds the lines shareTags writes, in order and word for word', async () => {
+  const html = await readFile(join(repo, 'web', 'index.html'), 'utf8');
+  const block = shareTags('web/').map((tag) => `    ${tag}\n`).join('');
+  assert.ok(html.includes(block), 'paste the lines of shareTags(\'web/\') from src/share.js into the head of web/index.html');
+});
+
+test('the card\'s alt text names each character and says nothing a cell may not show', () => {
+  for (const pick of CARD_PICKS) assert.match(CARD.alt, new RegExp(`\\b${pick.style}\\b`), pick.style);
+  // The alien's cell ends above its clothes and the raccoon wears no hat.
+  assert.doesNotMatch(CARD.alt, /cloth|hat/i);
+});
+
+/** A root with web/ and two tiny pictures to write. */
+async function writeRoot() {
+  const base = await mkdtemp(join(tmpdir(), 'agent-pfp-write-'));
+  const root = join(base, 'repo');
+  await mkdir(join(root, 'web'), { recursive: true });
+  const outside = join(base, 'outside.txt');
+  await writeFile(outside, 'keep me');
+  const images = [
+    { file: 'web/card.png', raster: createRaster(2, 2) },
+    { file: 'web/icon-16.png', raster: createRaster(1, 1) },
+  ];
+  return { base, root, outside, images };
+}
+
+test('writeShareImages writes each picture into web/', async () => {
+  const { base, root, images } = await writeRoot();
+  try {
+    await writeShareImages(root, images);
+    assert.equal((await readPng(join(root, 'web', 'card.png'))).width, 2);
+    assert.equal((await readPng(join(root, 'web', 'icon-16.png'))).width, 1);
+    assert.deepEqual((await readdir(join(root, 'web'))).sort(), ['card.png', 'icon-16.png'], 'no temporary file is left');
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test('writeShareImages refuses a picture path that is a symlink, and writes nothing', async () => {
+  const { base, root, outside, images } = await writeRoot();
+  try {
+    await symlink(outside, join(root, 'web', 'icon-16.png'));
+    await assert.rejects(writeShareImages(root, images), /icon-16\.png is a symlink/);
+    assert.equal(await readFile(outside, 'utf8'), 'keep me');
+    assert.deepEqual((await readdir(join(root, 'web'))).sort(), ['icon-16.png'], 'the card is not written either');
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test('writeShareImages refuses a web/ that is a symlink', async () => {
+  const { base, root, images } = await writeRoot();
+  try {
+    const elsewhere = join(base, 'elsewhere');
+    await mkdir(elsewhere);
+    await rm(join(root, 'web'), { recursive: true });
+    await symlink(elsewhere, join(root, 'web'));
+    await assert.rejects(writeShareImages(root, images), /web is a symlink/);
+    assert.deepEqual(await readdir(elsewhere), []);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
 
 /** A copy of the card's picks with one changed. */
 function picksWith(index, change) {

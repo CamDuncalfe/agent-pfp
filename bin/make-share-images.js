@@ -10,15 +10,16 @@
  * commit the four files: a test fails when they don't match the layers.
  *
  * Exit code 0: the four files are written. 1: a pick, a style or a layer is
- * wrong, and no file is written.
+ * wrong, or web/ or one of the four paths is a symlink, and no file is
+ * written.
  */
-import { readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { lstat, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { CARD } from '../src/brand.js';
 import { resolveLayerUrl, validateManifest } from '../src/manifest.js';
-import { readPng, writePng } from '../src/png.js';
+import { encodePng, readPng } from '../src/png.js';
 import { drawCard, drawIcons } from '../src/share.js';
 import { resolveManifestUrl, styleMismatch, validateStyleIndex } from '../src/styles.js';
 
@@ -75,6 +76,45 @@ export async function makeShareImages({ root, picks }) {
   return [{ file: CARD.file, raster: card }, ...icons];
 }
 
+/** The path is a symlink. A path with nothing at it is not. */
+async function isSymlink(path) {
+  const info = await lstat(path).catch((error) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  return info?.isSymbolicLink() ?? false;
+}
+
+/**
+ * Write the pictures under the root. Before it writes any file, it refuses
+ * when a picture's folder or the picture's own path is a symlink, so a
+ * checkout can't send a write outside the repository. Each file is written
+ * to a new file next to it and renamed into place: a rename replaces what is
+ * at the path and doesn't follow it.
+ * @param {string} root the repository folder
+ * @param {{ file: string, raster: import('../src/composite.js').Raster }[]} images
+ */
+export async function writeShareImages(root, images) {
+  const paths = images.map(({ file }) => join(root, ...file.split('/')));
+  for (const path of paths) {
+    for (const candidate of [dirname(path), path]) {
+      if (await isSymlink(candidate)) {
+        throw new Error(`${candidate} is a symlink, and the pictures are only written into the repository`);
+      }
+    }
+  }
+  for (const [index, path] of paths.entries()) {
+    const temporary = `${path}.${process.pid}.tmp`;
+    try {
+      await writeFile(temporary, encodePng(images[index].raster), { flag: 'wx' });
+      await rename(temporary, path);
+    } catch (error) {
+      await rm(temporary, { force: true });
+      throw error;
+    }
+  }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.length > 2) {
     console.error('Usage: node bin/make-share-images.js   (run it from the repository root)');
@@ -84,12 +124,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   let images;
   try {
     images = await makeShareImages({ root });
+    await writeShareImages(root, images);
   } catch (error) {
     console.error(`Share images not made: ${error.message}`);
     process.exit(1);
   }
   for (const { file, raster } of images) {
-    await writePng(join(root, ...file.split('/')), raster);
     console.log(`Wrote ${file} (${raster.width} x ${raster.height}).`);
   }
 }

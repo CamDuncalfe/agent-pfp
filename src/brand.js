@@ -5,10 +5,13 @@
  *
  * This module also holds the site's address, the description, the eight
  * picks on the share card and the square of the browser icon. The share
- * tags in web/index.html and in the entry page come from here (src/share.js
- * writes them and a test checks web/index.html against them), and
+ * tags in the entry page come from here through src/share.js, and
  * bin/make-share-images.js draws web/card.png and the icons from the picks.
- * None of it is written anywhere else, so a change is a change here.
+ *
+ * The one exception is web/index.html. A link preview doesn't run the
+ * page's script, so its head holds the share tags as text. They are the
+ * lines shareTags('web/') in src/share.js writes, and test/share.test.js fails
+ * when they differ. After a change here, paste those lines into the page.
  *
  * This module has no Node or browser dependencies.
  */
@@ -53,7 +56,7 @@ export const CARD = Object.freeze({
   rows: 2,
   cellWidth: 300,
   cellHeight: 315,
-  alt: 'Eight characters from the builder in two rows: an alien, a bear, a penguin, a fox, a duck, a rabbit, a raccoon and a cyclops, each with its own background, clothes and hat.',
+  alt: 'Eight characters from the builder in two rows: an alien, a bear, a penguin, a fox, a duck, a rabbit, a raccoon and a cyclops, each on its own background colour.',
 });
 
 /** The card's cells, top row left to right, then the bottom row. */
