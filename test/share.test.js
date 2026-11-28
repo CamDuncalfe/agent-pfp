@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { REDIRECT_PAGE, buildSite } from '../bin/build-site.js';
@@ -107,6 +107,93 @@ test('writeShareImages refuses a web/ that is a symlink', async () => {
     await symlink(elsewhere, join(root, 'web'));
     await assert.rejects(writeShareImages(root, images), /web is a symlink/);
     assert.deepEqual(await readdir(elsewhere), []);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test('writeShareImages refuses a picture path that is a folder, and leaves the old card', async () => {
+  const { base, root, images } = await writeRoot();
+  try {
+    await writeFile(join(root, 'web', 'card.png'), 'old card');
+    await mkdir(join(root, 'web', 'icon-16.png'));
+    await assert.rejects(writeShareImages(root, images), /icon-16\.png is not a file/);
+    assert.equal(await readFile(join(root, 'web', 'card.png'), 'utf8'), 'old card');
+    assert.deepEqual((await readdir(join(root, 'web'))).sort(), ['card.png', 'icon-16.png'], 'no temporary file is left');
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test('when a later rename fails, writeShareImages puts the old set back', async () => {
+  const { base, root, images } = await writeRoot();
+  try {
+    await writeFile(join(root, 'web', 'card.png'), 'old card');
+    let calls = 0;
+    const failSecond = async (from, to) => {
+      calls += 1;
+      if (calls === 2) throw new Error('rename failed');
+      const { rename } = await import('node:fs/promises');
+      await rename(from, to);
+    };
+    await assert.rejects(writeShareImages(root, images, { rename: failSecond }), /rename failed/);
+    assert.equal(calls, 2, 'the card was replaced before the icon failed');
+    assert.equal(await readFile(join(root, 'web', 'card.png'), 'utf8'), 'old card');
+    assert.deepEqual(await readdir(join(root, 'web')), ['card.png'], 'no new icon and no temporary file');
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+/** A root whose styles/index.json lists the fixture styles, with the fixtures copied in. */
+async function styleRoot() {
+  const base = await mkdtemp(join(tmpdir(), 'agent-pfp-read-'));
+  const root = join(base, 'repo');
+  await cp(join(repo, 'fixtures'), join(root, 'fixtures'), { recursive: true });
+  await mkdir(join(root, 'styles'));
+  await cp(join(repo, 'fixtures', 'index.json'), join(root, 'styles', 'index.json'));
+  const index = JSON.parse(await readFile(join(root, 'styles', 'index.json'), 'utf8'));
+  const entry = index.styles[0];
+  const manifestPath = join(root, ...entry.manifest.split('/'));
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  return { base, root, styleId: entry.id, manifestPath, manifest };
+}
+
+test('styleReader reads a layer inside the repository and refuses one that leads outside it', async () => {
+  const { base, root, styleId, manifestPath, manifest } = await styleRoot();
+  try {
+    const option = manifest.groups[0].options[0];
+    const style = await styleReader(root)(styleId);
+    const layer = await style.loadLayer(option);
+    assert.equal(layer.width, manifest.canvas.width);
+
+    const layerPath = join(dirname(manifestPath), ...option.src.split('/'));
+    const outside = join(base, 'outside.png');
+    await cp(layerPath, outside);
+    await rm(layerPath);
+    await symlink(outside, layerPath);
+    const again = await styleReader(root)(styleId);
+    await assert.rejects(again.loadLayer(option), /leads to .*outside\.png, which is outside/);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test('styleReader refuses a manifest and a style index that lead outside the repository', async () => {
+  const { base, root, styleId, manifestPath } = await styleRoot();
+  try {
+    const outsideManifest = join(base, 'manifest.json');
+    await cp(manifestPath, outsideManifest);
+    await rm(manifestPath);
+    await symlink(outsideManifest, manifestPath);
+    await assert.rejects(styleReader(root)(styleId), /the manifest .* is outside/);
+
+    const indexPath = join(root, 'styles', 'index.json');
+    const outsideIndex = join(base, 'index.json');
+    await cp(indexPath, outsideIndex);
+    await rm(indexPath);
+    await symlink(outsideIndex, indexPath);
+    await assert.rejects(styleReader(root)(styleId), /the style index .* is outside/);
   } finally {
     await rm(base, { recursive: true, force: true });
   }

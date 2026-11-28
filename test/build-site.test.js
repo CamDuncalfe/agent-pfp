@@ -296,9 +296,15 @@ const ALLOWED_ABSOLUTE = {
   'web/index.html': [SITE_URL, CARD_URL, ADOBE_FONTS_KIT],
 };
 
-/** The links of a page: each `href`, `src` and `content` value, and the refresh target. */
+/**
+ * The links of a page: each `href`, `src` and `content` value. For a
+ * refresh's `content`, like "0; url=web/", it is the target after `url=`.
+ */
 function pageLinks(html) {
-  return [...html.matchAll(/\b(?:href|src|content)="([^"]*)"|url=([^"\s;]+)/g)].map((match) => match[1] ?? match[2]);
+  return [...html.matchAll(/\b(?:href|src|content)="([^"]*)"/g)].map(([, value]) => {
+    const refresh = /^\s*\d+\s*;\s*url=(.+)$/i.exec(value);
+    return refresh ? refresh[1].trim() : value;
+  });
 }
 
 /** The absolute ones among them: a scheme like https: or a path from the site root. */
@@ -316,6 +322,22 @@ test('an absolute address in an href, a src or a content attribute counts as abs
     '<img src="card.png" />',
   ].join('\n');
   assert.deepEqual(absoluteAddresses(html), ['https://example.com/a.mp4', '/icon.png', '//cdn.example.com/x.js']);
+  assert.ok(pageLinks(html).includes('web/'), 'a relative refresh gives its target');
+});
+
+test('a refresh to /web/ or to a full address counts as absolute', () => {
+  assert.deepEqual(absoluteAddresses('<meta http-equiv="refresh" content="0; url=/web/" />'), ['/web/']);
+  assert.deepEqual(
+    absoluteAddresses('<meta http-equiv="refresh" content="0;URL=https://example.com/web/" />'),
+    ['https://example.com/web/'],
+  );
+  // The entry page's own refresh is relative.
+  assert.ok(pageLinks(REDIRECT_PAGE).includes('web/'));
+  for (const target of ['/web/', 'https://camduncalfe.github.io/agent-pfp/web/']) {
+    const page = REDIRECT_PAGE.replace('content="0; url=web/"', `content="0; url=${target}"`);
+    assert.notEqual(page, REDIRECT_PAGE);
+    assert.notDeepEqual(absoluteAddresses(page).sort(), [...ALLOWED_ABSOLUTE['index.html']].sort(), target);
+  }
 });
 
 test('each path in the site is relative, so it works from a sub-path', async () => {

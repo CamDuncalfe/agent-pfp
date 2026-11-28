@@ -76,10 +76,11 @@ function isInside(root, path) {
 /**
  * Check that a file exists, is a file, and is inside the root once each
  * symlink on its way is followed, so the site never takes in a file from
- * outside the repository.
+ * outside the repository. bin/make-share-images.js reads its styles through
+ * it too.
  * @param {string} realRoot the root with its own symlinks followed
  */
-async function requireFile(realRoot, path, what) {
+export async function requireFile(realRoot, path, what) {
   let info;
   try {
     info = await stat(path);

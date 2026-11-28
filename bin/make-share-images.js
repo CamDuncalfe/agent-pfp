@@ -10,13 +10,15 @@
  * commit the four files: a test fails when they don't match the layers.
  *
  * Exit code 0: the four files are written. 1: a pick, a style or a layer is
- * wrong, or web/ or one of the four paths is a symlink, and no file is
- * written.
+ * wrong, a style file leads outside the repository, web/ or one of the four
+ * paths is a symlink or not a file, or a file can't be replaced. Then the
+ * four files stay as they were.
  */
-import { lstat, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { requireFile } from './build-site.js';
 import { CARD } from '../src/brand.js';
 import { resolveLayerUrl, validateManifest } from '../src/manifest.js';
 import { encodePng, readPng } from '../src/png.js';
@@ -27,34 +29,47 @@ export const STYLE_INDEX = 'styles/index.json';
 
 /**
  * A reader for the styles that styles/index.json lists, through the path
- * rules the builder page uses. Each style is read once.
+ * rules the builder page uses. Each style is read once. The index, each
+ * manifest and each layer has to be a file inside the repository once its
+ * symlinks are followed, as in the site build, so no picture takes in a
+ * file from outside.
  * @param {string} root the repository folder
  * @returns {import('../src/share.js').OpenStyle}
  */
 export function styleReader(root) {
-  const indexUrl = pathToFileURL(join(root, ...STYLE_INDEX.split('/')));
+  const indexPath = join(root, ...STYLE_INDEX.split('/'));
+  const indexUrl = pathToFileURL(indexPath);
   let index;
   const opened = new Map();
   return async (styleId) => {
-    index ??= readFile(indexUrl, 'utf8').then((text) => {
-      const parsed = JSON.parse(text);
+    index ??= (async () => {
+      const realRoot = await realpath(root);
+      await requireFile(realRoot, indexPath, 'the style index');
+      const parsed = JSON.parse(await readFile(indexUrl, 'utf8'));
       const result = validateStyleIndex(parsed);
       if (!result.ok) throw new Error(`${STYLE_INDEX} is not a valid style index: ${result.errors.join('; ')}`);
-      return parsed;
-    });
+      return { parsed, realRoot };
+    })();
     if (!opened.has(styleId)) {
       opened.set(
         styleId,
-        index.then(async (parsed) => {
+        index.then(async ({ parsed, realRoot }) => {
           const entry = parsed.styles.find((candidate) => candidate.id === styleId);
           if (!entry) throw new Error(`${STYLE_INDEX} lists no style "${styleId}"`);
           const manifestUrl = resolveManifestUrl(entry, indexUrl);
+          const manifestPath = fileURLToPath(manifestUrl);
+          await requireFile(realRoot, manifestPath, 'the manifest');
           const manifest = JSON.parse(await readFile(manifestUrl, 'utf8'));
           const result = validateManifest(manifest);
-          if (!result.ok) throw new Error(`${fileURLToPath(manifestUrl)} is not a valid manifest: ${result.errors.join('; ')}`);
+          if (!result.ok) throw new Error(`${manifestPath} is not a valid manifest: ${result.errors.join('; ')}`);
           const mismatch = styleMismatch(entry, manifest);
-          if (mismatch) throw new Error(`${fileURLToPath(manifestUrl)}: ${mismatch}`);
-          return { manifest, loadLayer: (option) => readPng(resolveLayerUrl(option.src, manifestUrl)) };
+          if (mismatch) throw new Error(`${manifestPath}: ${mismatch}`);
+          const loadLayer = async (option) => {
+            const layerUrl = resolveLayerUrl(option.src, manifestUrl);
+            await requireFile(realRoot, fileURLToPath(layerUrl), `layer ${option.src}`);
+            return readPng(layerUrl);
+          };
+          return { manifest, loadLayer };
         }),
       );
     }
@@ -85,16 +100,30 @@ async function isSymlink(path) {
   return info?.isSymbolicLink() ?? false;
 }
 
+/** The bytes of the file at a path, or null when nothing is there. */
+async function readIfThere(path) {
+  return readFile(path).catch((error) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+}
+
 /**
- * Write the pictures under the root. Before it writes any file, it refuses
- * when a picture's folder or the picture's own path is a symlink, so a
- * checkout can't send a write outside the repository. Each file is written
- * to a new file next to it and renamed into place: a rename replaces what is
- * at the path and doesn't follow it.
+ * Write the pictures under the root, all of them or none.
+ *
+ * Before it writes anything, it refuses when a picture's folder or the
+ * picture's own path is a symlink, so a checkout can't send a write outside
+ * the repository, and when something other than a file is at a picture's
+ * path. Then it writes every picture to a new file next to its path. Only
+ * when all of them are written does it rename each into place: a rename
+ * replaces what is at the path and doesn't follow it. When a rename fails,
+ * it puts back each picture it replaced, removes each one that wasn't there
+ * before and removes the new files, so the old set stays as it was.
  * @param {string} root the repository folder
  * @param {{ file: string, raster: import('../src/composite.js').Raster }[]} images
+ * @param {{ rename?: typeof rename }} [io] a test passes a rename that fails
  */
-export async function writeShareImages(root, images) {
+export async function writeShareImages(root, images, { rename: move = rename } = {}) {
   const paths = images.map(({ file }) => join(root, ...file.split('/')));
   for (const path of paths) {
     for (const candidate of [dirname(path), path]) {
@@ -102,16 +131,36 @@ export async function writeShareImages(root, images) {
         throw new Error(`${candidate} is a symlink, and the pictures are only written into the repository`);
       }
     }
+    const info = await lstat(path).catch(() => null);
+    if (info && !info.isFile()) throw new Error(`${path} is not a file, so no picture is written`);
   }
-  for (const [index, path] of paths.entries()) {
-    const temporary = `${path}.${process.pid}.tmp`;
-    try {
+
+  const temporaries = paths.map((path) => `${path}.${process.pid}.tmp`);
+  const removeTemporaries = () => Promise.all(temporaries.map((temporary) => rm(temporary, { force: true })));
+  let originals;
+  try {
+    for (const [index, temporary] of temporaries.entries()) {
       await writeFile(temporary, encodePng(images[index].raster), { flag: 'wx' });
-      await rename(temporary, path);
-    } catch (error) {
-      await rm(temporary, { force: true });
-      throw error;
     }
+    originals = await Promise.all(paths.map(readIfThere));
+  } catch (error) {
+    await removeTemporaries();
+    throw error;
+  }
+
+  const replaced = [];
+  try {
+    for (const [index, path] of paths.entries()) {
+      await move(temporaries[index], path);
+      replaced.push(index);
+    }
+  } catch (error) {
+    for (const index of replaced) {
+      if (originals[index] === null) await rm(paths[index], { force: true });
+      else await writeFile(paths[index], originals[index]);
+    }
+    await removeTemporaries();
+    throw error;
   }
 }
 
