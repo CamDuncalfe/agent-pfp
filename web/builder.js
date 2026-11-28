@@ -27,6 +27,15 @@ import {
   tabToOpen,
 } from '../src/builder-layout.js';
 import { NAME, pageTitle } from '../src/brand.js';
+import {
+  LINK_COPIED_MS,
+  addressWithPicks,
+  addressWithStyle,
+  copyLinkText,
+  createAddressWriter,
+  createLinkedPicks,
+  linkedPicks,
+} from '../src/address.js';
 import { compositeLayers } from '../src/composite.js';
 import { pictureToSave, planDownload, sizePicker, sizePickerShown } from '../src/download.js';
 import { LOCAL_STYLES_PREFIX, isPixelArt, mayLoadLocalStyles, mergeStyleLists } from '../src/local-styles.js';
@@ -59,6 +68,8 @@ const tabsEl = document.querySelector('#tabs');
 const panelsEl = document.querySelector('#panels');
 const randomizeEl = document.querySelector('#randomize');
 const downloadEl = document.querySelector('#download');
+const copyLinkEl = document.querySelector('#copy-link');
+const copyLinkTextEl = document.querySelector('#copy-link-text');
 const resetEl = document.querySelector('#reset');
 const sizeEl = document.querySelector('#size');
 const previewEl = document.querySelector('#preview');
@@ -81,14 +92,15 @@ let current = null;
 let finished = null;
 
 /**
- * Download and the Size picker are enabled together, while a finished
- * picture is on screen.
+ * Download, Copy link and the Size picker are enabled together, while a
+ * finished picture is on screen.
  * @param {import('../src/composite.js').Raster | null} picture
  */
 function setFinished(picture) {
   finished = picture;
   downloadEl.disabled = picture === null;
   sizeEl.disabled = picture === null;
+  copyLinkEl.disabled = picture === null;
 }
 
 /** Put a picture's pixels on a canvas of the picture's size. */
@@ -470,6 +482,7 @@ function createRenderer(manifest, baseUrl, isOnScreen) {
       const selection = readSelection(manifest);
       showPicks(manifest, selection);
       updateButtons();
+      showPicksInAddress(manifest, selection);
       const layers = resolveSelection(manifest, selection);
       const rasters = await Promise.all(layers.map(({ option }) => layerCache.get(option.src)));
       // A newer selection or another style started while these layers were loading.
@@ -559,6 +572,57 @@ function download(manifest) {
   } catch {
     failed();
   }
+}
+
+/**
+ * The page's address goes through one writer, so a write the browser
+ * refuses never stops a render, and the newest address is written after a wait.
+ */
+const address = createAddressWriter(
+  (href) => history.replaceState(null, '', href),
+  (run, ms) => setTimeout(run, ms),
+  location.href,
+);
+
+/** The address the page last put on the clipboard, while the button says so. */
+let copiedHref = null;
+/** The timer that puts the Copy link text back. */
+let copiedTimer = 0;
+
+/** The button's text, which copyLinkText in src/address.js picks. Only the text changes, never the button's width. */
+function showCopyLinkText() {
+  copyLinkTextEl.textContent = copyLinkText(copiedHref, address.latest);
+}
+
+/** Put an address in the page's address bar. Link copied stays only while the address is the one copied. */
+function showAddress(href) {
+  address.set(href);
+  if (copiedHref !== null && copiedHref !== address.latest) copiedHref = null;
+  showCopyLinkText();
+}
+
+/**
+ * Put the page's address on the clipboard. The button says the link was
+ * copied once the clipboard has it, and says Copy link again a moment later
+ * or as soon as a pick changes the address. Its text is a live region, so a
+ * screen reader reads the change.
+ */
+async function copyLink() {
+  const href = address.latest;
+  try {
+    await navigator.clipboard.writeText(href);
+  } catch (error) {
+    setStatus(`Could not copy the link. ${reason(error)}`, true);
+    return;
+  }
+  clearTimeout(copiedTimer);
+  // When a pick changed the address while the clipboard was busy, the clipboard has an older link and the button keeps Copy link.
+  copiedHref = href;
+  showCopyLinkText();
+  copiedTimer = setTimeout(() => {
+    copiedHref = null;
+    showCopyLinkText();
+  }, LINK_COPIED_MS);
 }
 
 /**
@@ -711,10 +775,19 @@ function paintBaseTile({ id, width, height, data }) {
   putPicture(canvasEl, { width, height, data });
 }
 
+/**
+ * Put the style and each group's pick in the address, in place of the
+ * last ones. replaceState adds no history entry, so Back leaves the page
+ * and doesn't step through the picks. src/address.js decides what goes in,
+ * and its writer keeps a refused write from stopping the render.
+ */
+function showPicksInAddress(manifest, selection) {
+  showAddress(addressWithPicks(address.latest, manifest.style, manifest, selection));
+}
+
+/** While a style loads, the address names it and nothing else. */
 function showStyleInAddress(id) {
-  const url = new URL(location.href);
-  url.searchParams.set('style', id);
-  history.replaceState(null, '', url);
+  showAddress(addressWithStyle(address.latest, id));
 }
 
 /**
@@ -722,15 +795,20 @@ function showStyleInAddress(id) {
  * whole time, so a style that fails to load can be swapped for another one.
  * createStyleSwitcher drops a style that finishes loading after a newer pick.
  * @param {number} styleCount how many styles the Character tab offers
+ * @param {{ styleId: string, search: string } | null} linked from linkedPicks in src/address.js:
+ *   the style the page's address opened and its query string, whose picks that style opens with.
  */
-function createSwitcher(styleCount) {
+function createSwitcher(styleCount, linked) {
   /** Whether a style was on screen before this one. */
   let shownBefore = false;
+  /** The address's picks wait for their style. createLinkedPicks in src/address.js decides when they apply. */
+  const picks = createLinkedPicks(linked);
   return createStyleSwitcher({
     clear(entry) {
       clearStyle();
       showCharacterPick(characterPick(entry, false));
-      showStyleInAddress(entry.id);
+      // The address keeps its picks while their style loads, so a reload then still opens the same picture.
+      if (!picks.open(entry.id)) showStyleInAddress(entry.id);
       setStatus(`Loading ${entry.name}...`);
     },
     async load(entry) {
@@ -742,6 +820,9 @@ function createSwitcher(styleCount) {
       previewEl.height = manifest.canvas.height;
       previewEl.classList.toggle('pixel-art', isPixelArt(manifest.canvas.width));
       buildControls(manifest);
+      // A link opens on its picture. src/address.js reads the picks and falls back for one the style doesn't have.
+      const linkedSelection = picks.take(manifest);
+      if (linkedSelection) writeSelection(manifest, linkedSelection);
       // Which tab opens is tabToOpen in src/builder-layout.js. styleCount is the styles that can be picked:
       // a coming-soon tile is not one.
       openTab(tabToOpen({ styleCount, firstStyle: !shownBefore, tabCount: tabsEl.children.length }), false);
@@ -758,6 +839,8 @@ function createSwitcher(styleCount) {
       // No tile is the pick now, so a click or Space on the failed one picks it and opens it once more.
       showCharacterPick(characterPick(entry, true));
       setStatus(`Could not open ${entry.name}. ${reason(error)}`, true);
+      // Opened again, the style starts on its first tiles, and the address drops the link's picks for it.
+      if (picks.fail(entry.id)) showStyleInAddress(entry.id);
     },
   });
 }
@@ -782,7 +865,9 @@ async function start() {
     };
     const tiles = characterTiles(index.styles, index.comingSoon);
     buildBaseRow(tiles, indexUrl);
-    const switcher = createSwitcher(index.styles.length);
+    const { entry, notice } = styleFromSearch(index, location.search);
+    // An address whose style the page doesn't have opens another style, and its picks are not for that one.
+    const switcher = createSwitcher(index.styles.length, linkedPicks(entry.id, notice, location.search));
     basesEl.addEventListener('change', (event) => {
       const { target } = event;
       if (!(target instanceof HTMLInputElement) || target.name !== BASE_NAME) return;
@@ -859,7 +944,7 @@ async function start() {
     downloadEl.addEventListener('click', () => {
       if (current) download(current.manifest);
     });
-    const { entry, notice } = styleFromSearch(index, location.search);
+    copyLinkEl.addEventListener('click', copyLink);
     noticeEl.textContent = notice;
     await switcher.open(entry);
     await drawBaseTiles(index.styles);

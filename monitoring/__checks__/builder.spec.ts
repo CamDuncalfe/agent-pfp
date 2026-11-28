@@ -15,7 +15,8 @@ test('a visitor builds an alien pfp and downloads it at GitHub size', async ({ p
   await page.goto(SITE)
 
   // The site's index page sends the visitor on to the builder, which opens the alien style.
-  await expect(page).toHaveURL(/\/web\/\?style=alien$/)
+  // Once the picture is drawn the address carries each pick after the style.
+  await expect(page).toHaveURL(/\/web\/\?style=alien(&|$)/)
   await expect(page.locator('#character-pick')).toHaveText('Alien')
   const randomize = page.locator('#randomize')
   const download = page.locator('#download')

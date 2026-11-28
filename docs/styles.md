@@ -49,7 +49,7 @@ A coming-soon character is a name and one flat picture. It is not a style: it ha
 
 ## In the builder
 
-- `?style=<id>` in the address opens that style. The address follows the Character tab, so a link opens the style that was on screen.
+- `?style=<id>` in the address opens that style. The address follows the Character tab, so a link opens the style that was on screen. After the style it carries each group's pick, which the README describes. Those picks open only with the style the address names: when it names an id the index doesn't list, the first style opens on its first tiles.
 - An id the index does not list opens the first style, and the page says which id it did not know.
 - The id of a coming-soon character opens the first style too, and the page says the character is coming soon.
 - When a style's manifest cannot be loaded, is not valid or belongs to another style id, the page says which style failed and why, and the style's tile stays blank. The Character tab keeps working. It opens with no tile checked, so picking the failed style's tile tries that style again, and the page shows no Size picker until a style is on screen.
