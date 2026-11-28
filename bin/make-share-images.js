@@ -6,7 +6,9 @@
  *
  * It writes web/card.png, web/icon-16.png, web/icon-32.png and
  * web/apple-touch-icon.png. src/brand.js says what goes in them and
- * src/share.js draws them. Run it again after a layer they use changes, and
+ * src/share.js draws them. The card is cut to a palette of 256 colours by
+ * cutToPalette in src/palette.js and written as a PNG with a palette, so it
+ * stays under 300,000 bytes. The icons are written in full colour. Run it again after a layer they use changes, and
  * commit the four files: a test fails when they don't match the layers.
  *
  * Exit code 0: the four files are written. 1: a pick, a style or a layer is
@@ -21,7 +23,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { requireFile } from './build-site.js';
 import { CARD } from '../src/brand.js';
 import { resolveLayerUrl, validateManifest } from '../src/manifest.js';
-import { encodePng, readPng } from '../src/png.js';
+import { cutToPalette } from '../src/palette.js';
+import { encodePalettePng, encodePng, readPng } from '../src/png.js';
 import { replaceFiles } from '../src/replace-files.js';
 import { drawCard, drawIcons } from '../src/share.js';
 import { resolveManifestUrl, styleMismatch, validateStyleIndex } from '../src/styles.js';
@@ -79,17 +82,33 @@ export function styleReader(root) {
 }
 
 /**
+ * @typedef {{ file: string, raster: import('../src/composite.js').Raster, palette?: boolean }} ShareImage
+ *   `palette` says the picture is cut to a palette and written as a PNG with one
+ */
+
+/**
+ * The bytes of a picture's file: a PNG with a palette when `palette` is set,
+ * else a PNG in full colour.
+ * @param {ShareImage} image
+ * @returns {Buffer}
+ */
+export function shareImageBytes({ raster, palette }) {
+  return palette ? encodePalettePng(cutToPalette(raster)) : encodePng(raster);
+}
+
+/**
  * Draw the four pictures. Nothing is written.
  * @param {{ root: string, picks?: readonly import('../src/brand.js').CardPick[] }} options
  *   `picks` defaults to the card's picks in src/brand.js
- * @returns {Promise<{ file: string, raster: import('../src/composite.js').Raster }[]>}
- *   the card first, then the icons, each with its path from the root
+ * @returns {Promise<ShareImage[]>} the card first, then the icons, each with
+ *   its path from the root. The card's raster is in full colour, before the
+ *   cut to its palette.
  */
 export async function makeShareImages({ root, picks }) {
   const openStyle = styleReader(root);
   const card = await drawCard(openStyle, picks);
   const icons = await drawIcons(openStyle);
-  return [{ file: CARD.file, raster: card }, ...icons];
+  return [{ file: CARD.file, raster: card, palette: true }, ...icons];
 }
 
 /**
@@ -99,11 +118,11 @@ export async function makeShareImages({ root, picks }) {
  * file at a path, and a folder outside the root, and writes each picture to
  * a new file that it renames into place.
  * @param {string} root the repository folder
- * @param {{ file: string, raster: import('../src/composite.js').Raster }[]} images
+ * @param {ShareImage[]} images
  * @param {{ rename?: typeof import('node:fs/promises').rename }} [io] a test passes a rename that fails
  */
 export async function writeShareImages(root, images, io) {
-  const files = images.map(({ file, raster }) => ({ path: join(root, ...file.split('/')), bytes: encodePng(raster), root }));
+  const files = images.map((image) => ({ path: join(root, ...image.file.split('/')), bytes: shareImageBytes(image), root }));
   await replaceFiles(files, io);
 }
 
@@ -121,7 +140,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.error(`Share images not made: ${error.message}`);
     process.exit(1);
   }
-  for (const { file, raster } of images) {
-    console.log(`Wrote ${file} (${raster.width} x ${raster.height}).`);
+  for (const { file, raster, palette } of images) {
+    console.log(`Wrote ${file} (${raster.width} x ${raster.height}${palette ? ', with a palette' : ''}).`);
   }
 }

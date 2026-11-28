@@ -57,13 +57,13 @@ To look at a style that isn't in this repository yet, start the server with the 
 
 A link to the site pasted into Slack, X, LinkedIn or iMessage shows the title "Agent PFP", a one-line description and [web/card.png](web/card.png): eight characters from the builder in two rows of four, with no text. The browser tab shows the alien's head from [web/icon-16.png](web/icon-16.png) and [web/icon-32.png](web/icon-32.png), and a phone's home screen uses [web/apple-touch-icon.png](web/apple-touch-icon.png). The tags that say so are in the head of [web/index.html](web/index.html) and of the entry page the site build writes. The title, the description, the site's address, the eight picks with the part of each picture its cell shows and the icon's square are written once, in [src/brand.js](src/brand.js). The site build writes the entry page's tags from it. A link preview doesn't run the builder page's script, so [web/index.html](web/index.html) holds its tags as text, and a test fails when they differ from the module. After you change a value there, copy the new tags into the page.
 
-The card and the icons are drawn from the layers in `styles/`, stacked with `compositeLayers` and scaled with `scaleDown`, and the four files are kept in the repository. After a layer they use changes, make them again and commit them:
+The card and the icons are drawn from the layers in `styles/`, stacked with `compositeLayers` and scaled with `scaleDown`, and the four files are kept in the repository. The card is a palette PNG under 300,000 bytes, below the size each app gives for a preview picture. `cutToPalette` in [src/palette.js](src/palette.js) picks its 256 colours from the card's own pixels by a median cut and puts each pixel on its nearest colour, with no dithering. The icons stay in full colour. After a layer they use changes, make them again and commit them:
 
 ```sh
 npm run share-images
 ```
 
-`npm test` draws them again and fails when a file's pixels don't match, when a pick names an option its style doesn't have or when a part of a picture leaves the canvas.
+`npm test` draws them again and fails when a file's pixels don't match (for the card, after the same cut to its palette), when the card is 300,000 bytes or more, when a pick names an option its style doesn't have or when a part of a picture leaves the canvas.
 
 ## Layout
 
