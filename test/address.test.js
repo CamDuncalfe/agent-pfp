@@ -5,11 +5,17 @@ import { readFile } from 'node:fs/promises';
 import { validateManifest } from '../src/manifest.js';
 import { defaultSelection } from '../src/builder-layout.js';
 import {
+  ADDRESS_RETRY_MS,
   COPY_LINK_TEXT,
   LINK_COPIED_TEXT,
   STYLE_PARAM,
   addressGroups,
   addressWithPicks,
+  addressWithStyle,
+  copyLinkText,
+  createAddressWriter,
+  createLinkedPicks,
+  linkedPicks,
   picksFromSearch,
   picksToSearch,
 } from '../src/address.js';
@@ -107,4 +113,116 @@ test('a parameter that names no group is ignored, and a repeated one counts once
 test('the Copy link button says Copy link, then Link copied', () => {
   assert.equal(COPY_LINK_TEXT, 'Copy link');
   assert.equal(LINK_COPIED_TEXT, 'Link copied');
+});
+
+const page = 'https://example.test/web/';
+const linkSearch = '?style=fixture-shapes&eyes=bars';
+
+test('Link copied shows only while the address on the clipboard is the page\'s address', () => {
+  const copied = `${page}${linkSearch}`;
+  assert.equal(copyLinkText(null, copied), COPY_LINK_TEXT);
+  assert.equal(copyLinkText(copied, copied), LINK_COPIED_TEXT);
+  // A pick changed the address, during the moment or while the clipboard was busy.
+  assert.equal(copyLinkText(copied, `${page}?style=fixture-shapes&eyes=dots`), COPY_LINK_TEXT);
+});
+
+test('while a style loads the address has its style and nothing else, and keeps the path and the fragment', () => {
+  assert.equal(addressWithStyle(`${page}?style=old&eyes=bars#top`, 'fixture-shapes'), `${page}?style=fixture-shapes#top`);
+});
+
+test('a link\'s picks are kept for the style it names, and dropped when the page has no such style', () => {
+  assert.deepEqual(linkedPicks('fixture-shapes', '', linkSearch), { styleId: 'fixture-shapes', search: linkSearch });
+  assert.equal(linkedPicks('fixture-shapes', 'There is no style called "gone". Here is Shapes.', '?style=gone&eyes=bars'), null);
+});
+
+test('the link\'s style opens on its picks, once', () => {
+  const picks = createLinkedPicks(linkedPicks('fixture-shapes', '', linkSearch));
+  assert.equal(picks.open('fixture-shapes'), true);
+  assert.deepEqual(picks.take(shapes), { ...defaultSelection(shapes), eyes: 'bars' });
+  // Opened again later, the style starts on its first tiles.
+  assert.equal(picks.open('fixture-shapes'), false);
+  assert.equal(picks.take(shapes), null);
+});
+
+test('another style picked while the link\'s style loads drops the picks, and they don\'t come back', () => {
+  const picks = createLinkedPicks(linkedPicks('fixture-shapes', '', linkSearch));
+  assert.equal(picks.open('fixture-shapes'), true);
+  assert.equal(picks.open('other'), false);
+  assert.equal(picks.take(shapes), null);
+  assert.equal(picks.open('fixture-shapes'), false);
+});
+
+test('a failed load drops the picks, so the style opened again starts on its first tiles', () => {
+  const picks = createLinkedPicks(linkedPicks('fixture-shapes', '', linkSearch));
+  assert.equal(picks.open('fixture-shapes'), true);
+  picks.fail();
+  assert.equal(picks.open('fixture-shapes'), false);
+  assert.equal(picks.take(shapes), null);
+});
+
+test('an address with an unknown style has no picks to keep', () => {
+  const picks = createLinkedPicks(linkedPicks('fixture-shapes', 'notice', '?style=gone&eyes=bars'));
+  assert.equal(picks.open('fixture-shapes'), false);
+  assert.equal(picks.take(shapes), null);
+});
+
+/** A writer whose browser refuses writes while `refuse` is true, with the waits run by hand. */
+function writerWithLimit(start) {
+  const browser = { href: start, refuse: false, calls: 0 };
+  const waits = [];
+  const writer = createAddressWriter(
+    (href) => {
+      browser.calls += 1;
+      if (browser.refuse) throw new DOMException('Attempt to use history.replaceState() more than 100 times per 10 seconds', 'SecurityError');
+      browser.href = href;
+    },
+    (run, ms) => waits.push({ run, ms }),
+    start,
+  );
+  return { browser, waits, writer };
+}
+
+test('the address is written at once while the browser allows it, and the same address is not written again', () => {
+  const { browser, waits, writer } = writerWithLimit(`${page}?style=fixture-shapes`);
+  writer.set(`${page}${linkSearch}`);
+  assert.equal(browser.href, `${page}${linkSearch}`);
+  writer.set(`${page}${linkSearch}`);
+  assert.equal(browser.calls, 1);
+  assert.equal(waits.length, 0);
+});
+
+test('a refused write never throws, and the newest address is written after the wait', () => {
+  const { browser, waits, writer } = writerWithLimit(`${page}?style=fixture-shapes`);
+  browser.refuse = true;
+  assert.doesNotThrow(() => writer.set(`${page}?style=fixture-shapes&eyes=bars`));
+  assert.equal(writer.latest, `${page}?style=fixture-shapes&eyes=bars`);
+  assert.deepEqual(waits.map(({ ms }) => ms), [ADDRESS_RETRY_MS]);
+  // Picks made during the wait replace each other and ask the browser nothing.
+  writer.set(`${page}?style=fixture-shapes&eyes=dots`);
+  writer.set(`${page}?style=fixture-shapes&eyes=none`);
+  assert.equal(browser.calls, 1);
+  assert.equal(waits.length, 1);
+  // Still refused after the wait: one more try, one more wait.
+  waits.shift().run();
+  assert.equal(browser.calls, 2);
+  assert.equal(waits.length, 1);
+  browser.refuse = false;
+  waits.shift().run();
+  assert.equal(browser.href, `${page}?style=fixture-shapes&eyes=none`);
+  assert.equal(waits.length, 0);
+  // Back to writing at once.
+  writer.set(`${page}?style=fixture-shapes&eyes=bars`);
+  assert.equal(browser.href, `${page}?style=fixture-shapes&eyes=bars`);
+});
+
+test('a wait that ends on the address already written writes nothing', () => {
+  const start = `${page}?style=fixture-shapes`;
+  const { browser, waits, writer } = writerWithLimit(start);
+  browser.refuse = true;
+  writer.set(`${page}${linkSearch}`);
+  writer.set(start);
+  browser.refuse = false;
+  waits.shift().run();
+  assert.equal(browser.calls, 1);
+  assert.equal(browser.href, start);
 });

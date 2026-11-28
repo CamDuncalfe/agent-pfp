@@ -278,21 +278,29 @@ h1 {
 
 /*
  * On a wide page the preview is as big as the window's height allows, so
- * the buttons and the Size picker under it are on screen when the page
- * opens, at 900 px tall and on a 1366 x 768 laptop. In a window under
- * 820 px tall the swatches get smaller too, so ten of them and the Lock
- * still fit beside the preview.
+ * the two rows of buttons and the Size picker under them are on screen
+ * when the page opens, at 900 px tall and on a 1366 x 768 laptop. As the
+ * window gets shorter the swatches get smaller too, so ten of them and the
+ * Lock still fit beside the preview: they take 12 px, eleven swatches and
+ * ten gaps, which is 466 px at 34 px, 348 px at 26 px and 294 px at 22 px.
  */
 @media (min-width: 900px) {
   .stage-card {
-    max-width: max(360px, calc(100vh - 400px));
+    max-width: max(300px, calc(100vh - 460px));
   }
 }
 
-@media (min-width: 900px) and (max-height: 820px) {
+@media (min-width: 900px) and (max-height: 925px) {
   :root {
     --swatch: 26px;
     --swatch-gap: 5px;
+  }
+}
+
+@media (min-width: 900px) and (max-height: 807px) {
+  :root {
+    --swatch: 22px;
+    --swatch-gap: 4px;
   }
 }
 
@@ -591,10 +599,42 @@ label.swatch:has(input:focus-visible) {
 
 /* ---- Buttons --------------------------------------------------------- */
 
+/*
+ * The buttons are one flex row that wraps, so a button goes to the next
+ * line before two of them overlap. On a page 900 px wide or more they are
+ * two rows: Randomize and Download image, then Copy link and Reset. The
+ * tracks can shrink, so at a big zoom a button's text wraps inside it.
+ */
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
+}
+
+@media (min-width: 900px) {
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, max-content));
+    justify-items: start;
+  }
+}
+
+/*
+ * Copy link is as wide as its longer text needs, whichever text it shows,
+ * so pressing it moves nothing. Both texts sit hidden in the one grid cell
+ * the shown text takes.
+ */
+.copy-link-label {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.copy-link-label > span {
+  grid-area: 1 / 1;
+}
+
+.copy-link-sizer {
+  visibility: hidden;
 }
 
 .stage-row:has(.swatches:not([hidden])) ~ .actions,
@@ -1109,17 +1149,13 @@ label.tile:not(.swatch):has(input:focus-visible) {
   }
 
   /*
-   * Randomize takes the first line. Download, Copy link and Reset share the
-   * next while they fit, and a button wraps to the line after when they
-   * don't, on a narrow phone or with the page zoomed in.
+   * Randomize takes the first line and Download image the second. Copy
+   * link and Reset share the third, at their own widths, and Reset wraps
+   * to a line of its own when they don't fit, with the page zoomed in.
    */
-  #randomize {
+  #randomize,
+  #download {
     flex: 1 1 100%;
-  }
-
-  #download,
-  #copy-link {
-    flex: 1 1 auto;
   }
 
   .trait {

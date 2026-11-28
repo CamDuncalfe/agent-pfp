@@ -93,3 +93,120 @@ export function picksFromSearch(manifest, search) {
   }
   return selection;
 }
+
+/**
+ * The address with only the style in it, which the page shows while a style
+ * loads. The path and the fragment stay.
+ * @param {string | URL} href
+ * @param {string} styleId
+ * @returns {string}
+ */
+export function addressWithStyle(href, styleId) {
+  const url = new URL(href);
+  url.search = `?${new URLSearchParams({ [STYLE_PARAM]: styleId })}`;
+  return String(url);
+}
+
+/**
+ * The picks a link opened the page with, kept for the style the address
+ * named. An address whose style the page doesn't have opens another style
+ * with a notice, and its picks are not for that one.
+ * @param {string} styleId the style the page opens
+ * @param {string} notice the notice for the address, empty when the page has its style
+ * @param {string} search the page's query string
+ * @returns {{ styleId: string, search: string } | null}
+ */
+export function linkedPicks(styleId, notice, search) {
+  return notice ? null : { styleId, search };
+}
+
+/**
+ * Holds a link's picks until their style is on screen, and drops them once
+ * another style is opened or theirs fails to load.
+ * @param {{ styleId: string, search: string } | null} linked from linkedPicks
+ */
+export function createLinkedPicks(linked) {
+  let pending = linked;
+  return {
+    /**
+     * A style starts to load. Returns whether the link's picks are for it,
+     * so the address keeps them while it loads and a reload opens the same picture.
+     * @param {string} styleId
+     * @returns {boolean}
+     */
+    open(styleId) {
+      if (pending?.styleId !== styleId) pending = null;
+      return pending !== null;
+    },
+    /**
+     * The style is loaded. Returns the selection the link asks for, once, or
+     * null when the style opens on its first tiles.
+     * @param {Manifest} manifest
+     * @returns {Selection | null}
+     */
+    take(manifest) {
+      const selection = pending ? picksFromSearch(manifest, pending.search) : null;
+      pending = null;
+      return selection;
+    },
+    /** The style failed to load. Opened again, it starts on its first tiles. */
+    fail() {
+      pending = null;
+    },
+  };
+}
+
+/** How long the page waits before it writes the address again after the browser refused a write. */
+export const ADDRESS_RETRY_MS = 1000;
+
+/**
+ * Writes the page's address. A browser limits how often a page may call
+ * history.replaceState and throws past that limit, for example while a key
+ * is held on the trait tiles. A refused write never reaches the caller: the
+ * writer waits ADDRESS_RETRY_MS and writes the newest address, and each
+ * address asked for while it waits replaces the one before. An address the
+ * same as the last one written is not written again.
+ * @param {(href: string) => void} write puts an address in the browser, and may throw
+ * @param {(run: () => void, ms: number) => unknown} later runs a function after a wait
+ * @param {string} href the page's address now
+ */
+export function createAddressWriter(write, later, href) {
+  let latest = href;
+  let written = href;
+  let waiting = false;
+  function flush() {
+    waiting = false;
+    if (latest === written) return;
+    const next = latest;
+    try {
+      write(next);
+      written = next;
+    } catch {
+      waiting = true;
+      later(flush, ADDRESS_RETRY_MS);
+    }
+  }
+  return {
+    /** @param {string} next the address the page should show */
+    set(next) {
+      latest = next;
+      if (!waiting) flush();
+    },
+    /** The newest address asked for. The browser shows it now, or after its wait. */
+    get latest() {
+      return latest;
+    },
+  };
+}
+
+/**
+ * What the Copy link button says: Link copied while the address on the
+ * clipboard is the page's address, and Copy link once a pick changes the
+ * address or the moment is over.
+ * @param {string | null} copied the address the page put on the clipboard, null when none or the moment is over
+ * @param {string} latest the page's address
+ * @returns {string}
+ */
+export function copyLinkText(copied, latest) {
+  return copied !== null && copied === latest ? LINK_COPIED_TEXT : COPY_LINK_TEXT;
+}

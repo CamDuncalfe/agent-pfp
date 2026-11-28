@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { COPY_LINK_TEXT } from '../src/address.js';
+import { COPY_LINK_TEXT, LINK_COPIED_TEXT } from '../src/address.js';
 
 /**
  * The builder page has no DOM to run in here. These tests read its source
@@ -66,9 +66,18 @@ test('the page takes the lock text and the aria-label from src/locks.js and sets
 test('the page has four buttons under the preview: Randomize, Download image, Copy link and Reset', async () => {
   const html = await read('index.html');
   const actions = /<div class="actions">([\s\S]*?)<\/div>/.exec(html)[1];
-  const buttons = [
-    ...actions.matchAll(/<button type="button" id="([^"]+)" class="([^"]+)" disabled>[\s\S]*?<\/svg>\s*(?:<span[^>]*>)?([^<]+?)\s*(?:<\/span>\s*)?<\/button>/g),
-  ].map((match) => [match[1], match[2], match[3]]);
+  // A button's name is its text, without the parts hidden from screen readers.
+  const name = (inner) =>
+    inner
+      .replace(/<svg[\s\S]*?<\/svg>/g, '')
+      .replace(/<span class="copy-link-sizer" aria-hidden="true">[^<]*<\/span>/g, '')
+      .replace(/<[^>]+>/g, '')
+      .trim();
+  const buttons = [...actions.matchAll(/<button type="button" id="([^"]+)" class="([^"]+)" disabled>([\s\S]*?)<\/button>/g)].map((match) => [
+    match[1],
+    match[2],
+    name(match[3]),
+  ]);
   assert.deepEqual(buttons, [
     ['randomize', 'button primary', 'Randomize'],
     ['download', 'button', 'Download image'],
@@ -85,11 +94,20 @@ test('Copy link puts the address on the clipboard and says so only once the clip
   assert.match(html, /<span id="copy-link-text" aria-live="polite">Copy link<\/span>/);
   const js = await read('builder.js');
   const copy = /async function copyLink\(\) \{([\s\S]*?)\n\}/.exec(js)[1];
+  // The address is read before the clipboard is asked, so the button can tell when a pick changed it meanwhile.
   assert.match(
     copy,
-    /try \{\n\s*await navigator\.clipboard\.writeText\(location\.href\);\n\s*\} catch \(error\) \{\n\s*setStatus\(`Could not copy the link\. \$\{reason\(error\)\}`, true\);\n\s*return;\n\s*\}\n\s*copyLinkTextEl\.textContent = LINK_COPIED_TEXT;/,
+    /const href = address\.latest;\n\s*try \{\n\s*await navigator\.clipboard\.writeText\(href\);\n\s*\} catch \(error\) \{\n\s*setStatus\(`Could not copy the link\. \$\{reason\(error\)\}`, true\);\n\s*return;\n\s*\}\n\s*clearTimeout\(copiedTimer\);\n(?:\s*\/\/.*\n)*\s*copiedHref = href;\n\s*showCopyLinkText\(\);/,
   );
-  assert.match(copy, /copyLinkTextEl\.textContent = COPY_LINK_TEXT;\n\s*\}, LINK_COPIED_MS\);/);
+  assert.match(copy, /copiedHref = null;\n\s*showCopyLinkText\(\);\n\s*\}, LINK_COPIED_MS\);/);
+  // copyLinkText in src/address.js picks the text, and is the one place the page sets it.
+  assert.match(js, /copyLinkTextEl\.textContent = copyLinkText\(copiedHref, address\.latest\);/);
+  assert.equal(js.match(/copyLinkTextEl\.textContent\s*=/g).length, 1);
+  // Each new address puts Copy link back unless it is the one on the clipboard.
+  assert.match(
+    js,
+    /function showAddress\(href\) \{\n\s*address\.set\(href\);\n\s*if \(copiedHref !== null && copiedHref !== address\.latest\) copiedHref = null;\n\s*showCopyLinkText\(\);\n\}/,
+  );
   assert.match(js, /copyLinkEl\.addEventListener\('click', copyLink\);/);
   // It is enabled with Download, while a finished picture is on screen.
   assert.match(js, /sizeEl\.disabled = picture === null;\n\s*copyLinkEl\.disabled = picture === null;/);
@@ -100,12 +118,21 @@ test('the address follows the picks with replaceState, and a link opens on its p
   const js = await read('builder.js');
   // Each render writes the picks it draws. replaceState adds no history entry, and nothing calls pushState.
   assert.match(js, /const selection = readSelection\(manifest\);\n\s*showPicks\(manifest, selection\);\n\s*updateButtons\(\);\n\s*showPicksInAddress\(manifest, selection\);/);
-  assert.match(js, /history\.replaceState\(null, '', addressWithPicks\(location\.href, manifest\.style, manifest, selection\)\);/);
+  assert.match(js, /showAddress\(addressWithPicks\(address\.latest, manifest\.style, manifest, selection\)\);/);
+  assert.match(js, /showAddress\(addressWithStyle\(address\.latest, id\)\);/);
+  // Every write goes through createAddressWriter in src/address.js, so a write the browser refuses never stops a render.
+  assert.equal(js.match(/history\.replaceState\(/g).length, 1);
+  assert.match(js, /const address = createAddressWriter\(\n\s*\(href\) => history\.replaceState\(null, '', href\),\n\s*\(run, ms\) => setTimeout\(run, ms\),\n\s*location\.href,\n\);/);
+  assert.equal(js.match(/address\.set\(/g).length, 1);
   assert.doesNotMatch(js, /pushState/);
   // The picks apply to the style the address named, before its first render, and only once.
-  assert.match(js, /createSwitcher\(index\.styles\.length, notice \? null : \{ styleId: entry\.id, search: location\.search \}\)/);
-  assert.match(js, /buildControls\(manifest\);\n(?:\s*\/\/.*\n)*\s*if \(pending\) writeSelection\(manifest, picksFromSearch\(manifest, pending\.search\)\);\n\s*pending = null;/);
-  assert.match(js, /if \(pending\?\.styleId !== entry\.id\) pending = null;/);
+  // createLinkedPicks in src/address.js decides when; the page only applies what it returns.
+  assert.match(js, /createSwitcher\(index\.styles\.length, linkedPicks\(entry\.id, notice, location\.search\)\)/);
+  assert.match(js, /const picks = createLinkedPicks\(linked\);/);
+  assert.match(js, /if \(!picks\.open\(entry\.id\)\) showStyleInAddress\(entry\.id\);/);
+  assert.match(js, /buildControls\(manifest\);\n(?:\s*\/\/.*\n)*\s*const linkedSelection = picks\.take\(manifest\);\n\s*if \(linkedSelection\) writeSelection\(manifest, linkedSelection\);/);
+  assert.match(js, /setStatus\(`Could not open \$\{entry\.name\}\. \$\{reason\(error\)\}`, true\);\n(?:\s*\/\/.*\n)*\s*picks\.fail\(\);/);
+  assert.doesNotMatch(js, /picksFromSearch/);
   // The page reads no group parameter itself.
   assert.doesNotMatch(js, /searchParams\.get\(/);
 });
@@ -605,18 +632,67 @@ test('the settle, the sparkle and the pop stop with reduced motion on', async ()
   assert.match(js, /function replay\(element, className\) \{\n\s*element\.classList\.remove\(className\);\n\s*void element\.offsetWidth;\n\s*element\.classList\.add\(className\);/);
 });
 
-test('on a phone Reset wraps to its own line before the buttons overlap', async () => {
+test('the buttons sit in two rows on a wide page and three on a phone, and Reset wraps before two buttons overlap', async () => {
   const css = plain(await read('builder.css'));
-  // One flex row that wraps, at each width. No grid track pins two buttons side by side.
+  // Under 900 px the buttons are one flex row that wraps.
   const actions = Object.fromEntries(declarations(css, '.actions'));
-  assert.equal(actions.display, 'flex');
   assert.equal(actions['flex-wrap'], 'wrap');
-  assert.equal(declarations(css, '.actions').filter(([name]) => name === 'display').length, 1);
+  assert.deepEqual(
+    declarations(css, '.actions').filter(([name]) => name === 'display').map(([, value]) => value),
+    ['flex', 'grid'],
+  );
+  // From 900 px, two columns in source order: Randomize and Download image, then Copy link and Reset.
+  // The tracks can shrink, so a button's text wraps inside it before the row runs off the column.
+  const wide = /@media \(min-width: 900px\)\s*\{\s*\.actions\s*\{([^}]*)\}\s*\}/.exec(css);
+  assert.ok(wide, 'the grid sits in a min-width: 900px query');
+  assert.match(wide[1], /display: grid;\s*grid-template-columns: repeat\(2, minmax\(0, max-content\)\);\s*justify-items: start;/);
+  const html = await read('index.html');
+  const actionsHtml = /<div class="actions">([\s\S]*?)<\/div>/.exec(html)[1];
+  assert.deepEqual([...actionsHtml.matchAll(/<button type="button" id="([^"]+)"/g)].map((match) => match[1]), ['randomize', 'download', 'copy-link', 'reset']);
+  // On a phone Randomize and Download image each take a row, and Copy link and Reset share the third at their own widths.
   const phone = /@media \(max-width: 560px\)\s*\{([\s\S]*?)\n\}/.exec(css)[1];
-  assert.match(phone, /#randomize\s*\{\s*flex: 1 1 100%;/);
-  assert.match(phone, /#download,\s*#copy-link\s*\{\s*flex: 1 1 auto;/);
+  assert.match(phone, /#randomize,\s*#download\s*\{\s*flex: 1 1 100%;/);
+  assert.doesNotMatch(phone, /#copy-link|#reset/);
   // A button is never wider than its row.
   assert.equal(Object.fromEntries(declarations(css, '.button'))['max-width'], '100%');
+});
+
+test('Copy link keeps one width whichever text it shows, so pressing it moves nothing', async () => {
+  const html = await read('index.html');
+  const label = /<span class="copy-link-label">([\s\S]*?)<\/span><\/span>/.exec(html);
+  assert.ok(label, 'the text sits in a label with both texts beside it');
+  // Both texts take room, hidden from screen readers. The shown one is the live region.
+  const sizers = [...`${label[1]}</span>`.matchAll(/<span class="copy-link-sizer" aria-hidden="true">([^<]*)<\/span>/g)].map((match) => match[1]);
+  assert.deepEqual(sizers, [COPY_LINK_TEXT, LINK_COPIED_TEXT]);
+  const css = plain(await read('builder.css'));
+  assert.equal(Object.fromEntries(declarations(css, '.copy-link-label')).display, 'inline-grid');
+  assert.equal(Object.fromEntries(declarations(css, '.copy-link-label > span'))['grid-area'], '1 / 1');
+  assert.equal(Object.fromEntries(declarations(css, '.copy-link-sizer')).visibility, 'hidden');
+});
+
+test('the second row of buttons comes out of the preview, so the Size picker stays where it was at 1366 x 768', async () => {
+  const css = plain(await read('builder.css'));
+  const card = /@media \(min-width: 900px\)\s*\{\s*\.stage-card\s*\{\s*max-width: max\((\d+)px, calc\(100vh - (\d+)px\)\);/.exec(css);
+  assert.ok(card);
+  const [floor, taken] = [Number(card[1]), Number(card[2])];
+  const button = Number.parseFloat(Object.fromEntries(declarations(css, '.button'))['min-height']);
+  const gap = Number.parseFloat(Object.fromEntries(declarations(css, '.actions')).gap);
+  // Before the second row the preview took 400 px less than the window. The row is one button and one gap.
+  assert.equal(taken, 400 + button + gap);
+  const preview = (height) => Math.max(floor, height - taken);
+  // At 768 px tall the preview, the buttons and the Size picker end where the one row of buttons did.
+  assert.equal(preview(768) + 2 * (button + gap), Math.max(360, 768 - 400) + button + gap);
+  // Ten swatches and the Lock fit beside the preview at each height: the list's ends, eleven swatches and ten gaps.
+  const reach = Number.parseFloat(/--swatch-reach:\s*([\d.]+)px/.exec(css)[1]);
+  const tiers = [...css.matchAll(/@media \(min-width: 900px\) and \(max-height: (\d+)px\)\s*\{\s*:root\s*\{\s*--swatch: (\d+)px;\s*--swatch-gap: (\d+)px;/g)].map(
+    ([, height, swatch, swatchGap]) => ({ height: Number(height), swatch: Number(swatch), swatchGap: Number(swatchGap) }),
+  );
+  const base = { height: Infinity, swatch: Number(/--swatch:\s*(\d+)px/.exec(css)[1]), swatchGap: Number(/--swatch-gap:\s*(\d+)px/.exec(css)[1]) };
+  for (const height of [700, 760, 768, 800, 807, 808, 820, 900, 925, 926, 1080]) {
+    const tier = [base, ...tiers].filter((candidate) => height <= candidate.height).at(-1);
+    const column = 2 * reach + 2 + 11 * tier.swatch + 10 * tier.swatchGap;
+    assert.ok(column <= preview(height), `at ${height} px tall the column is ${column} px and the preview ${preview(height)} px`);
+  }
 });
 
 test('Reset hands the focus to Randomize when it turns itself off, and the decision is focusAfterReset', async () => {
