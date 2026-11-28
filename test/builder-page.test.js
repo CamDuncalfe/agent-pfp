@@ -183,10 +183,10 @@ test('compositeLayers draws the picture once and nothing else stacks layers', as
   // The one drawImage is the layer loader the page and the thumbnail worker share, at 0,0 with no size.
   const loader = await read('layers.js');
   assert.deepEqual(loader.match(/drawImage\([^)]*\)/g), ['drawImage(bitmap, 0, 0)']);
-  assert.match(loader, /loadLayerPixels\(resolveLayerUrl\(src, manifestUrl\), manifest\.canvas\)/);
+  assert.match(loader, /loadLayerPixels\(resolveLayerUrl\(src, manifestUrl\), manifest\.canvas, readFile\)/);
   // The worker draws with src/thumbnails.js, which composites with compositeLayers, and loads through layers.js.
   const worker = await read('thumbnail-worker.js');
-  assert.equal(worker.match(/compositeLayers|drawImage|fetch\(/g), null);
+  assert.equal(worker.match(/compositeLayers|drawImage|fetch\(|fetchLayerFile/g), null);
   assert.match(worker, /from '\.\/layers\.js'/);
   for (const source of [js, loader, worker]) {
     assert.doesNotMatch(source, /globalCompositeOperation|\.scale\(|setTransform/);
@@ -291,7 +291,7 @@ test('the Character tab is the first tab, with one tile per style in the index, 
   // Which tab opens comes from src/builder-layout.js.
   // It counts the styles, never the tiles, so eleven coming-soon tiles don't change which tab opens.
   // The page passes what it sees and opens the tab it gets back: it holds no tab position of its own.
-  assert.match(js, /openTab\(tabToOpen\(\{ styleCount, firstStyle: !shownBefore, tabCount: tabsEl\.children\.length \}\), false\);/);
+  assert.match(js, /const tab = tabToOpen\(\{ styleCount, firstStyle: !shownBefore, tabCount: tabsEl\.children\.length \}\);\n\s*openTab\(tab, false\);/);
   assert.doesNotMatch(js, /characterTabOpens|\? 0 : 1/);
   // A style that fails to load leaves the Character tab open, so its tiles can be reached to pick another.
   assert.match(js, /fail\(entry, error\) \{\n\s*clearStyle\(\);\n[^\n]*\n\s*openTab\(tabAfterFailedStyle\(\), false\);/);
@@ -299,16 +299,28 @@ test('the Character tab is the first tab, with one tile per style in the index, 
   assert.match(js, /openTab\(tabAfterFailedStyle\(\), false\);\n[^\n]*\n\s*showCharacterPick\(characterPick\(entry, true\)\);/);
   assert.match(js, /const switcher = createSwitcher\(index\.styles\.length, /);
   assert.doesNotMatch(js, /basesEl\.children\.length/);
-  // A tile shows the picture the style opens with. The page asks the thumbnail worker for it after the
-  // first style is on screen, and the worker draws it with basePicture from src/builder-layout.js.
+  // A tile shows the picture the style opens with, after the first style is on screen, so the preview's layers
+  // load first. A style whose entry names a tile shows that file, which bin/make-tiles.js draws with basePicture.
   assert.match(js, /await switcher\.open\(entry\);\n\s*await drawBaseTiles\(index\.styles\);/);
+  const draw = /async function drawBaseTiles\(styles\) \{([\s\S]*?)\n\}/.exec(js)[1];
+  assert.match(draw, /tileUrl = resolveTileUrl\(entry, entry\.indexUrl\);/);
+  assert.match(draw, /if \(tileUrl\) showTilePicture\(entry\.id, tileUrl\);\n\s*else drawLater\.push\(entry\);/);
+  // The file takes the canvas's place once it has decoded, with the same classes, hidden from screen readers.
+  const show = /function showTilePicture\(id, url\) \{([\s\S]*?)\n\}/.exec(js)[1];
+  assert.match(show, /picture\.className = 'thumb base-thumb';/);
+  assert.match(show, /picture\.setAttribute\('aria-hidden', 'true'\);/);
+  assert.match(show, /picture\.classList\.toggle\('pixel-art', tilePictureIsPixelArt\(picture\.naturalWidth\)\);\n\s*baseCanvas\(id\)\?\.replaceWith\(picture\);/);
+  // Only a style without a tile picture, a local one, asks the thumbnail worker, which draws it with basePicture
+  // from src/builder-layout.js. With no such style, the worker doesn't start for the tiles.
+  assert.match(draw, /if \(drawLater\.length === 0\) return;/);
+  assert.match(draw, /for \(const entry of drawLater\) \{/);
   assert.match(js, /worker\.postMessage\(\{ kind: 'base', id: entry\.id, manifest, manifestUrl: String\(url\) \}\);/);
   assert.match(js, /if \(event\.data\.type === 'base'\) paintBaseTile\(event\.data\);/);
   assert.doesNotMatch(js, /basePicture|baseLayers/, 'the main thread composites no tile picture');
   const worker = await read('thumbnail-worker.js');
   assert.match(worker, /return basePicture\(manifest, \(src\) => loaded\.get\(src\)\);/);
   // The style on screen reuses the layers its thumbnails loaded. The decision is reusesThumbnailLayers in src/builder-layout.js.
-  assert.match(worker, /reusesThumbnailLayers\(style\?\.manifestUrl \?\? null, manifestUrl\)\s*\? style\.layers\s*: createLayerLoader\(manifest, manifestUrl, THUMBNAIL_LAYER_BYTES\)/);
+  assert.match(worker, /reusesThumbnailLayers\(style\?\.manifestUrl \?\? null, manifestUrl\)\s*\? style\.layers\s*: createLayerLoader\(manifest, manifestUrl, THUMBNAIL_LAYER_BYTES, readFile\)/);
   // A tile request has no ticket and a queue of its own, so it neither drops nor is dropped by a thumbnail request.
   assert.match(worker, /if \(request\.kind === 'base'\) \{\n\s*baseQueue\.push\(request\);\n\s*if \(!basesRunning\) runBases\(\);\n\s*return;\n\s*\}\n\s*latest = Math\.max\(latest, request\.ticket\);/);
   // Trait thumbnails go first: the thumbnail loop never draws a character picture, and a character picture
@@ -525,7 +537,8 @@ test('a group with one choice gets no tiles, no Lock and no thumbnails on the pa
   // The column and the tabs come from swatchGroup and tabGroups, which leave such a group out (test/builder-layout.test.js).
   assert.match(js, /buildSwatches\(swatchGroup\(manifest\), locks, pixelArt\);\n\s*buildTabs\(tabGroups\(manifest\), locks, pixelArt\);/);
   assert.match(js, /for \(const group of manifest\.groups\.filter\(hasLock\)\) \{\n\s*locks\[group\.id\] = lockInput\(group\)\.checked;/);
-  assert.match(js, /if \(traitTiles\(group\)\.length === 0\) continue;\n\s*const key = thumbnailKey/);
+  // The thumbnails go by thumbnailGroups, which takes only the swatch group and the tab groups (test/builder-layout.test.js).
+  assert.match(js, /for \(const group of thumbnailGroups\(manifest, opened\)\) \{\n\s*const key = thumbnailKey/);
 });
 
 test('at 900 px and wider the preview column stays in view, and below that the page scrolls as one', async () => {
@@ -561,6 +574,15 @@ test('the thumbnails are drawn in a worker after each render, and the page paint
   assert.match(js, /if \(!redraws\.needsRedraw\(group\.id, key\)\) continue;/);
   // An answer for an older request is dropped.
   assert.match(js, /if \(answer\.ticket !== thumbnailTicket \|\| !isOnScreen\(\)\) return;/);
+  // A new style moves the ticket on before it takes answers, so an answer the last style asked for is dropped
+  // while the new preview loads, before the new style has asked for any thumbnail of its own.
+  const renderer = /function createRenderer\(manifest, baseUrl, isOnScreen\) \{([\s\S]*?)\n\}/.exec(js)[1];
+  const bump = renderer.search(/^ {2}thumbnailTicket \+= 1;$/m);
+  assert.ok(bump !== -1, 'createRenderer moves the ticket on itself, outside requestThumbnails');
+  assert.ok(bump < renderer.indexOf('receiveThumbnails = (answer) =>'), 'before the new receiver is installed');
+  assert.ok(bump < renderer.indexOf('async function render('), 'before the first render can ask for thumbnails');
+  // The style switch makes the renderer before its first render.
+  assert.match(js, /const \{ render, openGroup \} = createRenderer\(manifest, url, isOnScreen\);[\s\S]{0,400}await render\(\);/);
   // The group's key is cleared before the first tile is painted and set after the last one.
   const paint = /redraws\.start\(answer\.groupId\);([\s\S]*?)redraws\.finish\(answer\.groupId, answer\.key\);/.exec(js);
   assert.ok(paint, 'start, then the tiles, then finish');
@@ -572,13 +594,46 @@ test('the thumbnails are drawn in a worker after each render, and the page paint
   assert.match(worker, /drawThumbnail\(\{ manifest, selection, group, choice: tile\.choice, pixelsOf, boundsOf \}\)/);
   assert.match(worker, /if \(request\.ticket < latest\) return null;/);
   assert.match(worker, /self\.postMessage\(\{ type: 'tiles', ticket, groupId, key, tiles \}/);
-  assert.match(worker, /createLayerLoader\(manifest, manifestUrl, THUMBNAIL_LAYER_BYTES\)/);
+  assert.match(worker, /createLayerLoader\(manifest, manifestUrl, THUMBNAIL_LAYER_BYTES, readFile\)/);
 });
 
-test('the page keeps the layers of the picture on screen up to its limit', async () => {
+test('a trait tab\'s thumbnails are asked for the first time it opens, and after the preview\'s layers', async () => {
   const js = await read('builder.js');
-  assert.match(js, /createLayerLoader\(manifest, baseUrl, PAGE_LAYER_BYTES\)/);
+  // Opening a tab tells the style on screen which group it shows. groupOfTab is in src/builder-layout.js.
+  const open = /function openTab\(index, focus\) \{([\s\S]*?)\n\}/.exec(js)[1];
+  assert.match(open, /if \(current\) current\.openGroup\(groupOfTab\(current\.manifest, index\)\);/);
+  // The first time, the group joins the opened ones and its thumbnails are asked for the picture on screen.
+  const group = /function openGroup\(group\) \{([\s\S]*?)\n {2}\}/.exec(js)[1];
+  assert.match(group, /if \(!group \|\| opened\.has\(group\.id\)\) return;\n\s*opened\.add\(group\.id\);\n\s*if \(drawn === null \|\| !isOnScreen\(\)\) return;/);
+  assert.match(group, /requestThumbnails\(drawn\);/);
+  // A style that opens on a trait tab counts that tab as opened before its first render.
+  assert.match(js, /current = \{ manifest, render, openGroup \};\n[^\n]*\n\s*openGroup\(groupOfTab\(manifest, tab\)\);\n\s*await render\(\);/);
+  // The render waits for the preview's own layers, then asks for the thumbnails.
+  const render = /async function render\(\{ settle = false \} = \{\}\) \{([\s\S]*?)\n {2}\}/.exec(js)[1];
+  const layers = render.indexOf('await Promise.all(layers.map(');
+  assert.ok(layers !== -1 && layers < render.indexOf('requestThumbnails(selection);'));
+  // A tab opened while a render loads waits for that render, which asks for its thumbnails.
+  assert.match(render, /setFinished\(null\);\n[^\n]*\n\s*drawn = null;/);
+  assert.match(render, /setFinished\(picture\);\n\s*drawn = selection;/);
+});
+
+test('the page keeps the layers of the picture on screen up to its limit, and fetches each layer file once', async () => {
+  const js = await read('builder.js');
+  assert.match(js, /createLayerLoader\(manifest, baseUrl, PAGE_LAYER_BYTES, readLayerFile\)/);
   assert.doesNotMatch(js, /new Map\(\);\n\s*let latest/, 'no cache without a limit');
+  // One file cache for the whole page, made once, outside any style's renderer.
+  assert.match(js, /^const layerFiles = createFileCache\(fetchLayerFile\);\nconst readLayerFile = \(url\) => layerFiles\.get\(url\);$/m);
+  assert.equal(js.match(/createFileCache\(/g).length, 1);
+  // The worker asks the page for a file, and the page answers from that cache.
+  assert.match(js, /if \(event\.data\.type === 'file'\) sendLayerFile\(thumbnailWorker, event\.data\.url\);/);
+  assert.match(js, /readLayerFile\(url\)\.then\(\n\s*\(file\) => worker\.postMessage\(\{ kind: 'file', url, file \}\),\n\s*\(error\) => worker\.postMessage\(\{ kind: 'file', url, message: reason\(error\) \}\),/);
+  const worker = await read('thumbnail-worker.js');
+  assert.match(worker, /asked\.set\(url, \{ resolve, reject \}\);\n\s*self\.postMessage\(\{ type: 'file', url \}\);/);
+  assert.match(worker, /if \(request\.kind === 'file'\) \{\n\s*receiveFile\(request\);\n\s*return;\n\s*\}/);
+  // Only layers.js fetches a layer file, and only the page's file cache calls it.
+  const loader = await read('layers.js');
+  assert.equal(loader.match(/fetch\(/g).length, 1);
+  assert.match(loader, /const file = await readFile\(String\(url\)\);/);
 });
 
 test('Lock sits in the heading row of its group, Randomize keeps the locked groups and Reset puts back the defaults', async () => {

@@ -27,7 +27,7 @@ npm run check:broken  # broken copies of the fixture styles, has to end with "Br
 npm start        # builder page at http://127.0.0.1:4173/web/, open it when you change web/
 ```
 
-`npm run build:site` writes the builder as a static site to `_site/`, for GitHub Pages. It holds `web/`, `src/`, `styles/index.json`, the manifests and layers that index lists and the pictures of its coming-soon characters, and `_site/index.html` takes the visitor to `web/`. Keep each path in the site relative, because Pages serves it from a sub-path. The share tags are the one exception: `og:url` and `og:image` hold the site's and the card's full addresses from `src/brand.js`, because a pasted link needs them. The build exits with 1 when the index or a manifest isn't valid or a file it names is missing. Run it when you change what the builder loads.
+`npm run build:site` writes the builder as a static site to `_site/`, for GitHub Pages. It holds `web/`, `src/`, `styles/index.json`, the manifests, tile pictures and layers that index lists and the pictures of its coming-soon characters, and `_site/index.html` takes the visitor to `web/`. Keep each path in the site relative, because Pages serves it from a sub-path. The share tags are the one exception: `og:url` and `og:image` hold the site's and the card's full addresses from `src/brand.js`, because a pasted link needs them. The build exits with 1 when the index or a manifest isn't valid or a file it names is missing. Run it when you change what the builder loads.
 
 `npm start -- --styles <folder>` also lists the style folders inside `<folder>` in the builder. Use it to look at a style that is not in this repository.
 

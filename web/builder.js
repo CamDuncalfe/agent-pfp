@@ -1,7 +1,7 @@
 import { validateManifest, resolveSelection } from '../src/manifest.js';
 import { choiceValue, createRedrawTracker, pageChoice, thumbnailKey, traitTiles } from '../src/thumbnails.js';
-import { PAGE_LAYER_BYTES } from '../src/layer-cache.js';
-import { createLayerLoader } from './layers.js';
+import { PAGE_LAYER_BYTES, createFileCache } from '../src/layer-cache.js';
+import { createLayerLoader, fetchLayerFile } from './layers.js';
 import {
   canRandomize,
   hasLock,
@@ -19,12 +19,15 @@ import {
   characterTiles,
   choiceLabel,
   focusAfterReset,
+  groupOfTab,
   resetState,
   swatchGroup,
   tabAfterFailedStyle,
   tabAfterKey,
   tabGroups,
   tabToOpen,
+  thumbnailGroups,
+  tilePictureIsPixelArt,
 } from '../src/builder-layout.js';
 import { NAME, pageTitle } from '../src/brand.js';
 import {
@@ -52,6 +55,7 @@ import {
   createStyleSwitcher,
   resolveManifestUrl,
   resolvePictureUrl,
+  resolveTileUrl,
   styleFromSearch,
   styleMismatch,
   validateStyleIndex,
@@ -89,11 +93,24 @@ const miniCanvasEl = document.querySelector('#mini-canvas');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 /**
- * The style on screen: its manifest and the function that redraws it. It is
- * null while a style is loading and after one failed to load.
- * @type {{ manifest: import('../src/manifest.js').Manifest, render: (motion?: { settle?: boolean }) => Promise<void> } | null}
+ * The style on screen: its manifest, the function that redraws it and the
+ * one that draws a group's thumbnails once its tab opens. It is null while a
+ * style is loading and after one failed to load.
+ * @type {{
+ *   manifest: import('../src/manifest.js').Manifest,
+ *   render: (motion?: { settle?: boolean }) => Promise<void>,
+ *   openGroup: (group: import('../src/manifest.js').Group | null) => void,
+ * } | null}
  */
 let current = null;
+
+/**
+ * Each layer file the page fetched, for every style, so the preview and the
+ * thumbnail worker fetch a layer once between them (createFileCache in
+ * src/layer-cache.js). The worker asks for a file with a message.
+ */
+const layerFiles = createFileCache(fetchLayerFile);
+const readLayerFile = (url) => layerFiles.get(url);
 
 /**
  * The picture in the preview, as compositeLayers drew it at canvas size. It
@@ -445,6 +462,8 @@ function openTab(index, focus) {
     document.getElementById(tab.getAttribute('aria-controls')).hidden = !open;
   });
   if (focus) tabs[index]?.focus();
+  // A trait tab's thumbnails, and so its layers, load the first time it opens.
+  if (current) current.openGroup(groupOfTab(current.manifest, index));
 }
 
 /** Write the name of each group's pick next to the group's name. */
@@ -465,8 +484,8 @@ function thumbCanvas(groupId, value) {
 /**
  * Thumbnails are drawn in web/thumbnail-worker.js, so compositing a big
  * canvas for each tile doesn't hold up the page. One worker serves each
- * style. `thumbnailTicket` goes up with each request, across styles, and an
- * answer for an older ticket is dropped.
+ * style. `thumbnailTicket` goes up with each request and with each new
+ * style, and an answer for an older ticket is dropped.
  */
 let thumbnailWorker = null;
 let thumbnailTicket = 0;
@@ -477,7 +496,8 @@ function startThumbnailWorker() {
   if (thumbnailWorker) return thumbnailWorker;
   thumbnailWorker = new Worker(new URL('thumbnail-worker.js', import.meta.url), { type: 'module' });
   thumbnailWorker.addEventListener('message', (event) => {
-    if (event.data.type === 'base') paintBaseTile(event.data);
+    if (event.data.type === 'file') sendLayerFile(thumbnailWorker, event.data.url);
+    else if (event.data.type === 'base') paintBaseTile(event.data);
     // A tile whose picture failed stays blank. Opening the style reports the problem in the status line.
     else if (event.data.type !== 'base-error') receiveThumbnails?.(event.data);
   });
@@ -488,25 +508,40 @@ function startThumbnailWorker() {
   return thumbnailWorker;
 }
 
+/** Answer the worker's ask for a layer file from the page's file cache. */
+function sendLayerFile(worker, url) {
+  readLayerFile(url).then(
+    (file) => worker.postMessage({ kind: 'file', url, file }),
+    (error) => worker.postMessage({ kind: 'file', url, message: reason(error) }),
+  );
+}
+
 function createRenderer(manifest, baseUrl, isOnScreen) {
   // The layers of the picture on screen, up to PAGE_LAYER_BYTES. A failed load is dropped, so the next render tries again.
-  const layerCache = createLayerLoader(manifest, baseUrl, PAGE_LAYER_BYTES);
+  const layerCache = createLayerLoader(manifest, baseUrl, PAGE_LAYER_BYTES, readLayerFile);
   let latest = 0;
 
   /** The thumbnailKey each group's tiles show. */
   const redraws = createRedrawTracker();
+  /** The trait groups whose tab has been opened, so their thumbnails are drawn. */
+  const opened = new Set();
+  /** The selection of the picture in the preview, while one is drawn. Null while a render loads or after it failed. */
+  let drawn = null;
 
-  /** Ask the worker for each group whose tiles show another picture now. */
+  /** Ask the worker for each group in thumbnailGroups whose tiles show another picture now. */
   function requestThumbnails(selection) {
     const ticket = (thumbnailTicket += 1);
     const worker = startThumbnailWorker();
-    for (const group of manifest.groups) {
-      if (traitTiles(group).length === 0) continue;
+    for (const group of thumbnailGroups(manifest, opened)) {
       const key = thumbnailKey(manifest, selection, group.id);
       if (!redraws.needsRedraw(group.id, key)) continue;
       worker.postMessage({ ticket, manifest, manifestUrl: String(baseUrl), selection, groupId: group.id, key });
     }
   }
+
+  // A new style starts a new ticket before it takes the worker's answers, so an answer the last style asked for
+  // is dropped while this style's preview loads, also when its group and key match a group of this style.
+  thumbnailTicket += 1;
 
   /** Paint a group's tiles from the worker's answer, all of them at once. */
   receiveThumbnails = (answer) => {
@@ -528,12 +563,31 @@ function createRenderer(manifest, baseUrl, isOnScreen) {
   };
 
   /**
-   * Draw the picked layers into the preview. `settle` plays the short scale
-   * that shows the picture changed, after a pick, Randomize or Reset.
+   * A tab opened. The first time a trait group's tab opens, its thumbnails
+   * are drawn for the picture on screen. Before the first picture, the
+   * render draws them.
    */
-  return async function render({ settle = false } = {}) {
+  function openGroup(group) {
+    if (!group || opened.has(group.id)) return;
+    opened.add(group.id);
+    if (drawn === null || !isOnScreen()) return;
+    try {
+      requestThumbnails(drawn);
+    } catch (error) {
+      setStatus(`Could not draw the thumbnails. ${reason(error)}`, true);
+    }
+  }
+
+  /**
+   * Draw the picked layers into the preview. `settle` plays the short scale
+   * that shows the picture changed, after a pick, Randomize or Reset. The
+   * thumbnails are asked for after the preview's layers are in.
+   */
+  async function render({ settle = false } = {}) {
     const ticket = (latest += 1);
     setFinished(null);
+    // A tab opened while this render loads gets its thumbnails from this render, for its picture.
+    drawn = null;
     try {
       const selection = readSelection(manifest);
       showPicks(manifest, selection);
@@ -551,6 +605,7 @@ function createRenderer(manifest, baseUrl, isOnScreen) {
       miniHasPicture = true;
       updateMiniPreview();
       setFinished(picture);
+      drawn = selection;
       if (settle) replay(stageCardEl, 'settle');
       setStatus('');
       try {
@@ -563,7 +618,9 @@ function createRenderer(manifest, baseUrl, isOnScreen) {
       if (ticket !== latest || !isOnScreen()) return;
       setStatus(reason(error), true);
     }
-  };
+  }
+
+  return { render, openGroup };
 }
 
 /** The picked size, or an empty string when the style offers one size and the picker is hidden. */
@@ -798,14 +855,56 @@ function buildBaseRow(tiles, indexUrl) {
   basesEl.replaceChildren(...tiles.map((tile) => (tile.comingSoon ? makeComingSoonTile(tile, indexUrl) : makeStyleTile(tile))));
 }
 
+/** The canvas of a style's tile in the Character tab. */
+function baseCanvas(id) {
+  return baseInput(id)?.parentElement.querySelector('canvas.base-thumb') ?? null;
+}
+
 /**
- * Ask the thumbnail worker for the picture each style opens with, for its
- * tile, after the first style is on screen. The worker draws them one after
- * the other off the main thread, and reuses the layers of the style on
- * screen. A style whose manifest doesn't load keeps a blank tile: picking it
- * shows why.
+ * Put a style's tile picture on its tile, in place of the blank canvas.
+ * bin/make-tiles.js draws the file from the style's opening picks, so the
+ * page loads one small file and no layer for it. A picture that doesn't load
+ * leaves the tile blank: the tile still opens the style.
+ */
+function showTilePicture(id, url) {
+  const picture = document.createElement('img');
+  picture.className = 'thumb base-thumb';
+  // The style's name is the radio button's accessible name, so the picture adds nothing for a screen reader.
+  picture.alt = '';
+  picture.setAttribute('aria-hidden', 'true');
+  picture.decoding = 'async';
+  picture.src = String(url);
+  picture.decode().then(
+    () => {
+      picture.classList.toggle('pixel-art', tilePictureIsPixelArt(picture.naturalWidth));
+      baseCanvas(id)?.replaceWith(picture);
+    },
+    () => {},
+  );
+}
+
+/**
+ * Show the picture each style opens with on its tile, after the first style
+ * is on screen, so the preview's layers load first. A style whose index
+ * entry names a `tile` shows that file. For another one, a local style, the
+ * thumbnail worker draws the picture from its layers, off the main thread,
+ * and reuses the layers of the style on screen. Such a style whose manifest
+ * doesn't load keeps a blank tile: picking it shows why.
  */
 async function drawBaseTiles(styles) {
+  const drawLater = [];
+  for (const entry of styles) {
+    let tileUrl = null;
+    try {
+      tileUrl = resolveTileUrl(entry, entry.indexUrl);
+    } catch {
+      // A tile path that leaves the site is not loaded, and the tile stays blank.
+      continue;
+    }
+    if (tileUrl) showTilePicture(entry.id, tileUrl);
+    else drawLater.push(entry);
+  }
+  if (drawLater.length === 0) return;
   let worker;
   try {
     worker = startThumbnailWorker();
@@ -813,12 +912,12 @@ async function drawBaseTiles(styles) {
     // A browser without module workers shows blank tiles. The row still works.
     return;
   }
-  for (const entry of styles) {
+  for (const entry of drawLater) {
     try {
       const url = resolveManifestUrl(entry, entry.indexUrl);
       const manifest = await loadManifest(entry, url);
       // Small fixture pictures are scaled up on the tile, so keep their pixels sharp.
-      baseInput(entry.id)?.parentElement.querySelector('canvas.base-thumb').classList.toggle('pixel-art', isPixelArt(manifest.canvas.width));
+      baseCanvas(entry.id)?.classList.toggle('pixel-art', isPixelArt(manifest.canvas.width));
       worker.postMessage({ kind: 'base', id: entry.id, manifest, manifestUrl: String(url) });
     } catch {
       // The tile stays blank. Opening the style reports the problem in the status line.
@@ -828,7 +927,7 @@ async function drawBaseTiles(styles) {
 
 /** Put the worker's picture on a style's tile in the Character tab. */
 function paintBaseTile({ id, width, height, data }) {
-  const canvasEl = baseInput(id)?.parentElement.querySelector('canvas.base-thumb');
+  const canvasEl = baseCanvas(id);
   if (!canvasEl) return;
   canvasEl.width = width;
   canvasEl.height = height;
@@ -890,11 +989,14 @@ function createSwitcher(styleCount, linked) {
       if (linkedSelection) writeSelection(manifest, linkedSelection);
       // Which tab opens is tabToOpen in src/builder-layout.js. styleCount is the styles that can be picked:
       // a coming-soon tile is not one.
-      openTab(tabToOpen({ styleCount, firstStyle: !shownBefore, tabCount: tabsEl.children.length }), false);
+      const tab = tabToOpen({ styleCount, firstStyle: !shownBefore, tabCount: tabsEl.children.length });
+      openTab(tab, false);
       shownBefore = true;
       buildSizePicker(manifest);
-      const render = createRenderer(manifest, url, isOnScreen);
-      current = { manifest, render };
+      const { render, openGroup } = createRenderer(manifest, url, isOnScreen);
+      current = { manifest, render, openGroup };
+      // A style that opens on a trait tab draws that tab's thumbnails after the preview.
+      openGroup(groupOfTab(manifest, tab));
       await render();
     },
     fail(entry, error) {

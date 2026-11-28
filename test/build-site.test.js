@@ -92,6 +92,7 @@ async function expectedStyleFiles(root) {
   for (const entry of index.styles) {
     const manifestUrl = resolveManifestUrl(entry, indexUrl);
     files.add(entry.manifest);
+    if (entry.tile !== undefined) files.add(entry.tile);
     const manifest = JSON.parse(await readFile(fileURLToPath(manifestUrl), 'utf8'));
     for (const group of manifest.groups) {
       for (const option of group.options) {
@@ -213,6 +214,46 @@ test('the build exits 1 when a coming-soon picture is missing, leaves the site o
   }
 });
 
+test('the site holds the tile picture a style names, and the build exits 1 when it is missing', async (t) => {
+  const withTile = (tile) => async (root) => {
+    const indexPath = join(root, 'styles', 'index.json');
+    const index = JSON.parse(await readFile(indexPath, 'utf8'));
+    index.styles[0].tile = tile;
+    await writeJson(indexPath, index);
+  };
+  await t.test('a tile picture that is there', async () => {
+    const root = await makeRoot();
+    try {
+      // A plain fixture shape stands in for the picture.
+      await withTile('fixtures/shapes/layers/body/round.png')(root);
+      const { code, stderr } = await runBuild(root);
+      assert.equal(code, 0, stderr);
+      const files = await listFiles(join(root, '_site'));
+      assert.deepEqual(new Set(files), new Set([...(await expectedStyleFiles(root)), ...files.filter((file) => !file.startsWith('styles/') && !file.startsWith('fixtures/'))]));
+      assert.ok(files.includes('fixtures/shapes/layers/body/round.png'));
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+  for (const { name, tile, says } of [
+    { name: 'a tile picture that is missing', tile: 'fixtures/shapes/tile.png', says: /the tile picture of style "fixture-shapes" .*tile\.png is missing/ },
+    { name: 'a tile path that leaves the site', tile: '../tile.png', says: /not a valid style index: styles\[0\]\.tile/ },
+  ]) {
+    await t.test(name, async () => {
+      const root = await makeRoot();
+      try {
+        await withTile(tile)(root);
+        const { code, stderr } = await runBuild(root);
+        assert.equal(code, 1, name);
+        assert.match(stderr, says);
+        assert.deepEqual(await listFiles(join(root, '_site')), [], 'a failed build leaves _site/ empty');
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+  }
+});
+
 test('the build of this repository holds each file the builder asks for', async () => {
   const out = await mkdtemp(join(tmpdir(), 'agent-pfp-site-out-'));
   try {
@@ -221,6 +262,8 @@ test('the build of this repository holds each file the builder asks for', async 
     for (const file of await expectedStyleFiles(repo)) assert.ok(files.has(file), file);
     const index = JSON.parse(await readFile(join(repo, 'styles', 'index.json'), 'utf8'));
     for (const entry of index.styles) assert.ok(files.has(entry.manifest), entry.manifest);
+    // Each style's tile picture is in the site.
+    for (const entry of index.styles) assert.ok(files.has(entry.tile), entry.tile);
     // The index names no coming-soon character, so the site holds no coming-soon picture.
     assert.deepEqual(index.comingSoon, []);
     assert.ok(![...files].some((file) => file.startsWith('styles/coming-soon/')), 'no coming-soon file in the site');

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { PAGE_LAYER_BYTES, THUMBNAIL_LAYER_BYTES, createLayerCache } from '../src/layer-cache.js';
+import { PAGE_LAYER_BYTES, THUMBNAIL_LAYER_BYTES, createFileCache, createLayerCache } from '../src/layer-cache.js';
 
 /** A loader that makes a layer of `bytes` bytes and counts its loads. */
 function counting(bytes = 10) {
@@ -83,4 +83,59 @@ test('the limits fit the alien: the page holds its 7 layers and the worker one g
   // 7 layers on screen and the 10 options of the biggest group.
   assert.ok(THUMBNAIL_LAYER_BYTES >= 17 * layer);
   assert.throws(() => createLayerCache(() => null, -1), RangeError);
+});
+
+test('a file is fetched once, also when two callers ask for it at the same time', async () => {
+  const url = 'https://example.test/styles/alien/layers/character/alien.png';
+  const fetched = [];
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const files = createFileCache(async (key) => {
+    fetched.push(key);
+    await gate;
+    return `bytes of ${key}`;
+  });
+  // The preview and the thumbnail worker both ask for the character layer before it has arrived.
+  const preview = files.get(url);
+  const worker = files.get(new URL(url));
+  release();
+  assert.equal(await preview, `bytes of ${url}`);
+  assert.equal(await worker, await preview);
+  // Asked again later, it comes from the cache.
+  assert.equal(await files.get(url), await preview);
+  assert.deepEqual(fetched, [url]);
+  assert.deepEqual(files.urls, [url]);
+});
+
+test('a failed fetch is dropped, so the next ask fetches again', async () => {
+  let calls = 0;
+  const files = createFileCache((url) => {
+    calls += 1;
+    if (calls === 1) throw new Error(`HTTP 503 for ${url}`);
+    return 'bytes';
+  });
+  await assert.rejects(files.get('a.png'), /HTTP 503/);
+  assert.deepEqual(files.urls, []);
+  assert.equal(await files.get('a.png'), 'bytes');
+  assert.equal(calls, 2);
+});
+
+test('a decoded layer the layer cache dropped is decoded again from its file, with no new fetch', async () => {
+  let fetches = 0;
+  const files = createFileCache((url) => {
+    fetches += 1;
+    return url;
+  });
+  let decodes = 0;
+  const layers = createLayerCache(async (src) => {
+    await files.get(src);
+    decodes += 1;
+    return { width: 1, height: 1, data: new Uint8ClampedArray(10) };
+  }, 15);
+  for (const src of ['a', 'b', 'a', 'b']) await layers.get(src);
+  // The cache holds one decoded layer at a time, so each get decodes again, from the file fetched the first time.
+  assert.equal(decodes, 4);
+  assert.equal(fetches, 2);
 });

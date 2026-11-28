@@ -15,6 +15,7 @@ import {
   createStyleSwitcher,
   resolveManifestUrl,
   resolvePictureUrl,
+  resolveTileUrl,
   styleFromSearch,
   styleMismatch,
   styleRootUrl,
@@ -50,7 +51,13 @@ test('styles/index.json lists the twelve characters and no fixture style', async
   assert.deepEqual(validateStyleIndex(index), { ok: true, errors: [] });
   assert.deepEqual(
     index.styles,
-    STYLES.map((name) => ({ id: name.toLowerCase(), name, manifest: `styles/${name.toLowerCase()}/manifest.json` })),
+    STYLES.map((name) => ({
+      id: name.toLowerCase(),
+      name,
+      manifest: `styles/${name.toLowerCase()}/manifest.json`,
+      // The Character tile's picture, written by npm run tiles (test/tiles.test.js).
+      tile: `styles/${name.toLowerCase()}/tile.png`,
+    })),
   );
   const fixtureIds = (await loadFixtureIndex()).styles.map((entry) => entry.id);
   for (const entry of index.styles) {
@@ -445,6 +452,23 @@ test('a coming-soon picture resolves against the folder that holds the index fol
   );
   for (const picture of ['../bear.png', '/bear.png', 'https://example.org/bear.png', 'styles/%2e%2e/%2e%2e/bear.png', '']) {
     assert.throws(() => resolvePictureUrl({ id: 'bear', name: 'Bear', picture }, indexUrl), /picture path/, picture);
+  }
+});
+
+test('a style may name a tile picture, a safe .png path, and it resolves like a manifest path', () => {
+  const entry = { id: 'bear', name: 'Bear', manifest: 'styles/bear/manifest.json' };
+  assert.deepEqual(validateStyleIndex({ version: 1, styles: [entry] }), { ok: true, errors: [] });
+  assert.deepEqual(validateStyleIndex({ version: 1, styles: [{ ...entry, tile: 'styles/bear/tile.png' }] }), { ok: true, errors: [] });
+  for (const tile of ['../tile.png', '/tile.png', 'https://example.org/tile.png', 'styles/bear/tile.jpg', '', 3]) {
+    const { ok, errors } = validateStyleIndex({ version: 1, styles: [{ ...entry, tile }] });
+    assert.equal(ok, false, String(tile));
+    assert.deepEqual(errors, ['styles[0].tile must be a relative path to a .png file inside the site when it is there'], String(tile));
+  }
+  const indexUrl = 'https://example.com/agent-pfp/styles/index.json';
+  assert.equal(resolveTileUrl(entry, indexUrl), null, 'a style without a tile, like a local one, gets null');
+  assert.equal(resolveTileUrl({ ...entry, tile: 'styles/bear/tile.png' }, indexUrl).href, 'https://example.com/agent-pfp/styles/bear/tile.png');
+  for (const tile of ['../tile.png', 'styles/%2e%2e/%2e%2e/tile.png']) {
+    assert.throws(() => resolveTileUrl({ ...entry, tile }, indexUrl), /tile path/, tile);
   }
 });
 

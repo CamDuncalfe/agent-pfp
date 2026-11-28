@@ -14,14 +14,15 @@
  * paths is a symlink or not a file, or a file can't be replaced. Then the
  * four files stay as they were.
  */
-import { lstat, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { readFile, realpath } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { requireFile } from './build-site.js';
 import { CARD } from '../src/brand.js';
 import { resolveLayerUrl, validateManifest } from '../src/manifest.js';
 import { encodePng, readPng } from '../src/png.js';
+import { replaceFiles } from '../src/replace-files.js';
 import { drawCard, drawIcons } from '../src/share.js';
 import { resolveManifestUrl, styleMismatch, validateStyleIndex } from '../src/styles.js';
 
@@ -91,77 +92,19 @@ export async function makeShareImages({ root, picks }) {
   return [{ file: CARD.file, raster: card }, ...icons];
 }
 
-/** The path is a symlink. A path with nothing at it is not. */
-async function isSymlink(path) {
-  const info = await lstat(path).catch((error) => {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  });
-  return info?.isSymbolicLink() ?? false;
-}
-
-/** The bytes of the file at a path, or null when nothing is there. */
-async function readIfThere(path) {
-  return readFile(path).catch((error) => {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  });
-}
-
 /**
- * Write the pictures under the root, all of them or none.
- *
- * Before it writes anything, it refuses when a picture's folder or the
- * picture's own path is a symlink, so a checkout can't send a write outside
- * the repository, and when something other than a file is at a picture's
- * path. Then it writes every picture to a new file next to its path. Only
- * when all of them are written does it rename each into place: a rename
- * replaces what is at the path and doesn't follow it. When a rename fails,
- * it puts back each picture it replaced, removes each one that wasn't there
- * before and removes the new files, so the old set stays as it was.
+ * Write the pictures under the root, all of them or none, through
+ * replaceFiles in src/replace-files.js, the one write path the tile script
+ * uses too. It refuses a symlinked folder or path, something other than a
+ * file at a path, and a folder outside the root, and writes each picture to
+ * a new file that it renames into place.
  * @param {string} root the repository folder
  * @param {{ file: string, raster: import('../src/composite.js').Raster }[]} images
- * @param {{ rename?: typeof rename }} [io] a test passes a rename that fails
+ * @param {{ rename?: typeof import('node:fs/promises').rename }} [io] a test passes a rename that fails
  */
-export async function writeShareImages(root, images, { rename: move = rename } = {}) {
-  const paths = images.map(({ file }) => join(root, ...file.split('/')));
-  for (const path of paths) {
-    for (const candidate of [dirname(path), path]) {
-      if (await isSymlink(candidate)) {
-        throw new Error(`${candidate} is a symlink, and the pictures are only written into the repository`);
-      }
-    }
-    const info = await lstat(path).catch(() => null);
-    if (info && !info.isFile()) throw new Error(`${path} is not a file, so no picture is written`);
-  }
-
-  const temporaries = paths.map((path) => `${path}.${process.pid}.tmp`);
-  const removeTemporaries = () => Promise.all(temporaries.map((temporary) => rm(temporary, { force: true })));
-  let originals;
-  try {
-    for (const [index, temporary] of temporaries.entries()) {
-      await writeFile(temporary, encodePng(images[index].raster), { flag: 'wx' });
-    }
-    originals = await Promise.all(paths.map(readIfThere));
-  } catch (error) {
-    await removeTemporaries();
-    throw error;
-  }
-
-  const replaced = [];
-  try {
-    for (const [index, path] of paths.entries()) {
-      await move(temporaries[index], path);
-      replaced.push(index);
-    }
-  } catch (error) {
-    for (const index of replaced) {
-      if (originals[index] === null) await rm(paths[index], { force: true });
-      else await writeFile(paths[index], originals[index]);
-    }
-    await removeTemporaries();
-    throw error;
-  }
+export async function writeShareImages(root, images, io) {
+  const files = images.map(({ file, raster }) => ({ path: join(root, ...file.split('/')), bytes: encodePng(raster), root }));
+  await replaceFiles(files, io);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

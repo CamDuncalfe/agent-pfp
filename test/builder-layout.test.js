@@ -23,12 +23,16 @@ import {
   choiceLabel,
   defaultSelection,
   focusAfterReset,
+  groupOfTab,
+  layersToLoad,
   resetState,
   swatchGroup,
   tabAfterFailedStyle,
   tabAfterKey,
   tabGroups,
   tabToOpen,
+  thumbnailGroups,
+  tilePictureIsPixelArt,
 } from '../src/builder-layout.js';
 import { canRandomize, randomizeUnlocked, startingLocks } from '../src/locks.js';
 import { resolveSelection } from '../src/manifest.js';
@@ -354,4 +358,65 @@ test('after Reset on the alien, Reset is off and Randomize is on, so the focus h
   const { selection, locks } = resetState(manifest);
   assert.equal(canReset(manifest, selection, locks), false);
   assert.equal(canRandomize(manifest, locks), true);
+});
+
+test('groupOfTab names the trait group of each tab after Character, and none for Character', async () => {
+  const manifest = await alien();
+  assert.equal(groupOfTab(manifest, CHARACTER_TAB), null);
+  assert.deepEqual(
+    [1, 2, 3, 4, 5].map((index) => groupOfTab(manifest, index)?.id),
+    ['clothes', 'mouth', 'eyes', 'eyewear', 'headwear'],
+  );
+  assert.equal(groupOfTab(manifest, 6), null);
+  assert.equal(groupOfTab(manifest, -1), null);
+});
+
+test('only the swatches get thumbnails until a trait tab opens, and an opened tab keeps them', async () => {
+  const manifest = await alien();
+  assert.deepEqual(ids(thumbnailGroups(manifest, [])), ['background']);
+  assert.deepEqual(ids(thumbnailGroups(manifest, ['eyes'])), ['background', 'eyes']);
+  assert.deepEqual(ids(thumbnailGroups(manifest, new Set(['headwear', 'clothes']))), ['background', 'clothes', 'headwear']);
+  // The Character group has one choice and no tab, and an id that is no tab adds nothing.
+  assert.deepEqual(ids(thumbnailGroups(manifest, ['character', 'nothing'])), ['background']);
+  // A style without a background group has no swatches, so nothing until a tab opens.
+  const noBackground = { ...manifest, groups: manifest.groups.filter((group) => group.id !== 'background') };
+  assert.deepEqual(ids(thumbnailGroups(noBackground, [])), []);
+});
+
+test('the page loads the preview\'s layers first, then the swatches\', and a trait tab\'s only once it opens', async () => {
+  const manifest = await alien();
+  const selection = defaultSelection(manifest);
+  const { preview, thumbnails } = layersToLoad(manifest, selection, []);
+  assert.deepEqual(preview, resolveSelection(manifest, selection).map(({ option }) => option.src));
+  assert.deepEqual(preview, [
+    'layers/background/yellow.png',
+    'layers/character/alien.png',
+    'layers/clothes/default.png',
+    'layers/mouth/default.png',
+    'layers/eyes/default.png',
+  ]);
+  // The other nine backgrounds, for the swatches. No layer is named twice.
+  const background = manifest.groups.find((group) => group.id === 'background');
+  assert.deepEqual(thumbnails, background.options.map((option) => option.src).filter((src) => src !== 'layers/background/yellow.png'));
+  assert.equal(new Set([...preview, ...thumbnails]).size, preview.length + thumbnails.length);
+
+  // Opening Headwear adds its eight hats and nothing else.
+  const opened = layersToLoad(manifest, selection, ['headwear']);
+  assert.deepEqual(opened.preview, preview);
+  const headwear = manifest.groups.find((group) => group.id === 'headwear');
+  assert.deepEqual(opened.thumbnails, [...thumbnails, ...headwear.options.map((option) => option.src)]);
+
+  // After Randomize or a link, the preview's own pick of a closed tab loads with the preview, and that tab's other options don't.
+  const linked = { ...selection, headwear: 'crown' };
+  const fromLink = layersToLoad(manifest, linked, []);
+  assert.ok(fromLink.preview.includes('layers/headwear/crown.png'));
+  assert.ok(!fromLink.thumbnails.some((src) => src.startsWith('layers/headwear/')));
+});
+
+test('a tile picture is drawn with sharp pixels only when it is a small canvas at its own size', () => {
+  // The middle square of a 1024 px canvas is scaled down to THUMBNAIL_MAX_SIDE: smooth, as on the canvas the worker drew.
+  assert.equal(tilePictureIsPixelArt(THUMBNAIL_MAX_SIDE), false);
+  // A 64 px fixture is copied at its size: sharp, as isPixelArt says for its canvas.
+  assert.equal(tilePictureIsPixelArt(64), true);
+  assert.equal(tilePictureIsPixelArt(THUMBNAIL_MAX_SIDE - 1), true);
 });

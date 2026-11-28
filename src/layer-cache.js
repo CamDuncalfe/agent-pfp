@@ -5,7 +5,8 @@
  * the oldest ones when the bytes it holds go over its limit.
  *
  * This module has no Node or browser dependencies. The builder page and the
- * thumbnail worker each give it their own loader.
+ * thumbnail worker each give it their own loader, and both loaders read the
+ * file through the page's one file cache (createFileCache).
  */
 
 const MIB = 2 ** 20;
@@ -22,6 +23,44 @@ export const PAGE_LAYER_BYTES = 32 * MIB;
  * alien, 68 MiB at 1024 px.
  */
 export const THUMBNAIL_LAYER_BYTES = 80 * MIB;
+
+/**
+ * The layer files of the page, as they came from the server, each fetched
+ * once. The builder page holds one, and the thumbnail worker asks the page
+ * for a file instead of fetching it, so a layer the preview and the
+ * thumbnails both draw is fetched once. A decoded layer that the layer
+ * cache dropped is decoded again from its file, with no new fetch.
+ *
+ * The files are kept while the page is open. They are the compressed PNG
+ * files, a few MiB a style, where a decoded layer is 4 MiB.
+ *
+ * @template T
+ * @param {(url: string) => Promise<T> | T} fetchFile reads one file
+ * @returns {{ get: (url: string) => Promise<T>, readonly urls: string[] }}
+ */
+export function createFileCache(fetchFile) {
+  /** @type {Map<string, Promise<T>>} */
+  const files = new Map();
+  return {
+    get(url) {
+      const key = String(url);
+      const found = files.get(key);
+      if (found) return found;
+      const promise = Promise.resolve()
+        .then(() => fetchFile(key))
+        .catch((error) => {
+          // A failed fetch is dropped, so the next get tries again.
+          if (files.get(key) === promise) files.delete(key);
+          throw error;
+        });
+      files.set(key, promise);
+      return promise;
+    },
+    get urls() {
+      return [...files.keys()];
+    },
+  };
+}
 
 /**
  * @template {{ data: { byteLength: number } }} T
