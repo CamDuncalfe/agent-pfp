@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
+import { COPY_LINK_TEXT } from '../src/address.js';
+
 /**
  * The builder page has no DOM to run in here. These tests read its source
  * and check the parts the layout of the trait rows depends on.
@@ -61,19 +63,51 @@ test('the page takes the lock text and the aria-label from src/locks.js and sets
   assert.doesNotMatch(js, /\.style\s*=/);
 });
 
-test('the page has three buttons under the preview: Randomize, Download image and Reset', async () => {
+test('the page has four buttons under the preview: Randomize, Download image, Copy link and Reset', async () => {
   const html = await read('index.html');
   const actions = /<div class="actions">([\s\S]*?)<\/div>/.exec(html)[1];
-  const buttons = [...actions.matchAll(/<button type="button" id="([^"]+)" class="([^"]+)" disabled>[\s\S]*?<\/svg>\s*([^<]+?)\s*<\/button>/g)].map(
-    (match) => [match[1], match[2], match[3]],
-  );
+  const buttons = [
+    ...actions.matchAll(/<button type="button" id="([^"]+)" class="([^"]+)" disabled>[\s\S]*?<\/svg>\s*(?:<span[^>]*>)?([^<]+?)\s*(?:<\/span>\s*)?<\/button>/g),
+  ].map((match) => [match[1], match[2], match[3]]);
   assert.deepEqual(buttons, [
     ['randomize', 'button primary', 'Randomize'],
     ['download', 'button', 'Download image'],
+    ['copy-link', 'button', COPY_LINK_TEXT],
     ['reset', 'button quiet', 'Reset'],
   ]);
   // Each icon is hidden from screen readers, so the text is the button's name.
-  assert.equal(actions.match(/<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">/g).length, 3);
+  assert.equal(actions.match(/<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">/g).length, 4);
+});
+
+test('Copy link puts the address on the clipboard and says so only once the clipboard has it', async () => {
+  const html = await read('index.html');
+  // The text is a live region, so a screen reader reads Link copied.
+  assert.match(html, /<span id="copy-link-text" aria-live="polite">Copy link<\/span>/);
+  const js = await read('builder.js');
+  const copy = /async function copyLink\(\) \{([\s\S]*?)\n\}/.exec(js)[1];
+  assert.match(
+    copy,
+    /try \{\n\s*await navigator\.clipboard\.writeText\(location\.href\);\n\s*\} catch \(error\) \{\n\s*setStatus\(`Could not copy the link\. \$\{reason\(error\)\}`, true\);\n\s*return;\n\s*\}\n\s*copyLinkTextEl\.textContent = LINK_COPIED_TEXT;/,
+  );
+  assert.match(copy, /copyLinkTextEl\.textContent = COPY_LINK_TEXT;\n\s*\}, LINK_COPIED_MS\);/);
+  assert.match(js, /copyLinkEl\.addEventListener\('click', copyLink\);/);
+  // It is enabled with Download, while a finished picture is on screen.
+  assert.match(js, /sizeEl\.disabled = picture === null;\n\s*copyLinkEl\.disabled = picture === null;/);
+  assert.equal(js.match(/copyLinkEl\.disabled\s*=/g).length, 1);
+});
+
+test('the address follows the picks with replaceState, and a link opens on its picks, read in src/address.js', async () => {
+  const js = await read('builder.js');
+  // Each render writes the picks it draws. replaceState adds no history entry, and nothing calls pushState.
+  assert.match(js, /const selection = readSelection\(manifest\);\n\s*showPicks\(manifest, selection\);\n\s*updateButtons\(\);\n\s*showPicksInAddress\(manifest, selection\);/);
+  assert.match(js, /history\.replaceState\(null, '', addressWithPicks\(location\.href, manifest\.style, manifest, selection\)\);/);
+  assert.doesNotMatch(js, /pushState/);
+  // The picks apply to the style the address named, before its first render, and only once.
+  assert.match(js, /createSwitcher\(index\.styles\.length, notice \? null : \{ styleId: entry\.id, search: location\.search \}\)/);
+  assert.match(js, /buildControls\(manifest\);\n(?:\s*\/\/.*\n)*\s*if \(pending\) writeSelection\(manifest, picksFromSearch\(manifest, pending\.search\)\);\n\s*pending = null;/);
+  assert.match(js, /if \(pending\?\.styleId !== entry\.id\) pending = null;/);
+  // The page reads no group parameter itself.
+  assert.doesNotMatch(js, /searchParams\.get\(/);
 });
 
 test('the Size picker sits under the buttons, starts hidden and disabled, and is disabled whenever Download is', async () => {
@@ -233,7 +267,7 @@ test('the Character tab is the first tab, with one tile per style in the index, 
   assert.match(js, /fail\(entry, error\) \{\n\s*clearStyle\(\);\n[^\n]*\n\s*openTab\(tabAfterFailedStyle\(\), false\);/);
   // After a failed load no tile is checked, so a click or Space on the failed tile fires a change and opens it once more.
   assert.match(js, /openTab\(tabAfterFailedStyle\(\), false\);\n[^\n]*\n\s*showCharacterPick\(characterPick\(entry, true\)\);/);
-  assert.match(js, /const switcher = createSwitcher\(index\.styles\.length\);/);
+  assert.match(js, /const switcher = createSwitcher\(index\.styles\.length, /);
   assert.doesNotMatch(js, /basesEl\.children\.length/);
   // A tile shows the picture the style opens with. The page asks the thumbnail worker for it after the
   // first style is on screen, and the worker draws it with basePicture from src/builder-layout.js.
@@ -580,7 +614,7 @@ test('on a phone Reset wraps to its own line before the buttons overlap', async 
   assert.equal(declarations(css, '.actions').filter(([name]) => name === 'display').length, 1);
   const phone = /@media \(max-width: 560px\)\s*\{([\s\S]*?)\n\}/.exec(css)[1];
   assert.match(phone, /#randomize\s*\{\s*flex: 1 1 100%;/);
-  assert.match(phone, /#download\s*\{\s*flex: 1 1 auto;/);
+  assert.match(phone, /#download,\s*#copy-link\s*\{\s*flex: 1 1 auto;/);
   // A button is never wider than its row.
   assert.equal(Object.fromEntries(declarations(css, '.button'))['max-width'], '100%');
 });
@@ -591,5 +625,5 @@ test('Reset hands the focus to Randomize when it turns itself off, and the decis
   // Whether Reset has the focus is read before the render turns it off, and the buttons after.
   assert.match(reset, /const resetHadFocus = document\.activeElement === resetEl;[\s\S]*current\.render\(\{ settle: true \}\);\n\s*const target = focusAfterReset\(\{ resetHadFocus, resetDisabled: resetEl\.disabled, randomizeDisabled: randomizeEl\.disabled \}\);\n\s*if \(target === 'randomize'\) randomizeEl\.focus\(\);/);
   // render turns Reset off in its first step, before it waits for a layer.
-  assert.match(js, /const selection = readSelection\(manifest\);\n\s*showPicks\(manifest, selection\);\n\s*updateButtons\(\);\n\s*const layers = resolveSelection\(manifest, selection\);\n\s*const rasters = await/);
+  assert.match(js, /const selection = readSelection\(manifest\);\n\s*showPicks\(manifest, selection\);\n\s*updateButtons\(\);\n\s*showPicksInAddress\(manifest, selection\);\n\s*const layers = resolveSelection\(manifest, selection\);\n\s*const rasters = await/);
 });

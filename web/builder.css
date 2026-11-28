@@ -1109,15 +1109,16 @@ label.tile:not(.swatch):has(input:focus-visible) {
   }
 
   /*
-   * Randomize takes the first line. Download and Reset share the second
-   * while they fit, and Reset wraps to a line of its own when they don't,
-   * on a narrow phone or with the page zoomed in.
+   * Randomize takes the first line. Download, Copy link and Reset share the
+   * next while they fit, and a button wraps to the line after when they
+   * don't, on a narrow phone or with the page zoomed in.
    */
   #randomize {
     flex: 1 1 100%;
   }
 
-  #download {
+  #download,
+  #copy-link {
     flex: 1 1 auto;
   }
 
