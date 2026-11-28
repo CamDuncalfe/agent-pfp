@@ -18,8 +18,7 @@
  * Exit code 0: each picture is written. 2: an index, a manifest or a layer
  * could not be read, or a tile path was refused, and no file was written.
  */
-import { constants } from 'node:fs';
-import { lstat, open, readFile, realpath } from 'node:fs/promises';
+import { lstat, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
@@ -27,6 +26,7 @@ import { PNG } from 'pngjs';
 import { baseLayers, basePicture } from '../src/builder-layout.js';
 import { resolveLayerUrl, validateManifest } from '../src/manifest.js';
 import { readPng } from '../src/png.js';
+import { replaceFiles } from '../src/replace-files.js';
 import {
   comingSoonEntries,
   resolveManifestUrl,
@@ -166,8 +166,11 @@ async function artworkFiles(indexPath) {
  * - is a symlink, or is not a file,
  * - or leads outside the folder its index's paths are relative to, once
  *   each symlink on its way is followed.
+ * A tile path that is a hard link to another file is let through: the write
+ * replaces the tile path's entry, and the other file keeps its bytes.
  * @param {string[]} indexPaths
- * @returns {Promise<{ id: string, manifestPath: string, tilePath: string }[]>}
+ * @returns {Promise<{ id: string, manifestPath: string, tilePath: string, root: string }[]>}
+ *   `root` is the real folder the tile has to stay in
  */
 export async function planTiles(indexPaths) {
   const styles = [];
@@ -194,36 +197,25 @@ export async function planTiles(indexPaths) {
     if (taken.has(target)) throw new Error(`the tile picture of "${id}", ${tilePath}, is also the tile picture of "${taken.get(target)}"`);
     taken.set(target, id);
   }
-  return styles.map(({ id, manifestPath, tilePath }) => ({ id, manifestPath, tilePath }));
-}
-
-/**
- * Write one file, and refuse to follow a symlink in its place, so a link
- * made after the check still leads nowhere.
- * @param {string} path
- * @param {Buffer} bytes
- */
-async function writeNoFollow(path, bytes) {
-  const file = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o644);
-  try {
-    await file.writeFile(bytes);
-  } finally {
-    await file.close();
-  }
+  return styles;
 }
 
 /**
  * Write the tile picture of each style in the indexes that names one. Each
  * path is checked (planTiles) and each picture is drawn before the first
- * file is written, so a problem leaves every file as it was.
+ * file is written. The pictures are written through replaceFiles in
+ * src/replace-files.js, the share script's write path: all or none, each to
+ * a new file renamed into place, so a file at a tile path is replaced and
+ * never written into, a hard link to a layer included.
  * @param {string[]} indexPaths
+ * @param {Parameters<typeof replaceFiles>[1]} [io] a test passes a step that runs before a rename
  * @returns {Promise<string[]>} the paths written
  */
-export async function writeTiles(indexPaths) {
+export async function writeTiles(indexPaths, io) {
   const styles = await planTiles(indexPaths);
-  const pictures = [];
-  for (const style of styles) pictures.push(encodeTile(await drawTile(style.manifestPath)));
-  for (const [at, style] of styles.entries()) await writeNoFollow(style.tilePath, pictures[at]);
+  const files = [];
+  for (const style of styles) files.push({ path: style.tilePath, bytes: encodeTile(await drawTile(style.manifestPath)), root: style.root });
+  await replaceFiles(files, io);
   return styles.map((style) => style.tilePath);
 }
 

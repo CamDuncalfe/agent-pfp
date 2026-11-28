@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFile, cp, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, cp, link, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -178,6 +178,35 @@ test('the script writes nothing through a symlink, and nothing outside the index
     const { indexPath } = await bothCopy(t2, 'styles/shapes/tile.png', 'styles/gone/tile.png');
     await assert.rejects(writeTiles([indexPath]), /tile picture of "fixture-blocks".*is in a folder that is missing/);
   });
+});
+
+test('a tile that is a hard link to a layer is replaced, and the layer keeps its bytes', async (t) => {
+  const { root, indexPath } = await bothCopy(t, 'styles/shapes/tile.png', 'styles/blocks/tile.png');
+  const layer = join(root, 'styles', 'blocks', 'layers', 'background', 'mint.png');
+  const before = await readFile(layer);
+  await link(layer, join(root, 'styles', 'blocks', 'tile.png'));
+  await writeTiles([indexPath]);
+  assert.deepEqual(await readFile(layer), before);
+  const [, blocks] = await tileStyles(indexPath);
+  assert.equal(await tileProblem(blocks), null);
+});
+
+test('a tile folder swapped for a symlink after the check writes nothing outside', async (t) => {
+  const outside = await mkdtemp(join(tmpdir(), 'agent-pfp-outside-'));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  const victim = join(outside, 'tile.png');
+  await writeFile(victim, 'not a tile');
+  const { root, indexPath } = await bothCopy(t, 'styles/shapes/tile.png', 'styles/blocks/tile.png');
+  // The paths pass planTiles. Then, right before the blocks tile is renamed into place, its folder is swapped.
+  const swap = async (path) => {
+    if (!path.endsWith(join('blocks', 'tile.png'))) return;
+    await rename(join(root, 'styles', 'blocks'), join(root, 'styles', 'blocks-moved'));
+    await symlink(outside, join(root, 'styles', 'blocks'));
+  };
+  await assert.rejects(writeTiles([indexPath], { beforeRename: swap }), /blocks is a symlink/);
+  assert.equal(await readFile(victim, 'utf8'), 'not a tile');
+  // All or none: the shapes tile, renamed first, is taken back out.
+  await assert.rejects(readFile(join(root, 'styles', 'shapes', 'tile.png')), { code: 'ENOENT' });
 });
 
 test('the check fails when the tile picture is missing or the wrong size', async (t) => {
