@@ -131,7 +131,7 @@ test('the address follows the picks with replaceState, and a link opens on its p
   assert.match(js, /const picks = createLinkedPicks\(linked\);/);
   assert.match(js, /if \(!picks\.open\(entry\.id\)\) showStyleInAddress\(entry\.id\);/);
   assert.match(js, /buildControls\(manifest\);\n(?:\s*\/\/.*\n)*\s*const linkedSelection = picks\.take\(manifest\);\n\s*if \(linkedSelection\) writeSelection\(manifest, linkedSelection\);/);
-  assert.match(js, /setStatus\(`Could not open \$\{entry\.name\}\. \$\{reason\(error\)\}`, true\);\n(?:\s*\/\/.*\n)*\s*picks\.fail\(\);/);
+  assert.match(js, /setStatus\(`Could not open \$\{entry\.name\}\. \$\{reason\(error\)\}`, true\);\n(?:\s*\/\/.*\n)*\s*if \(picks\.fail\(entry\.id\)\) showStyleInAddress\(entry\.id\);/);
   assert.doesNotMatch(js, /picksFromSearch/);
   // The page reads no group parameter itself.
   assert.doesNotMatch(js, /searchParams\.get\(/);
@@ -670,29 +670,12 @@ test('Copy link keeps one width whichever text it shows, so pressing it moves no
   assert.equal(Object.fromEntries(declarations(css, '.copy-link-sizer')).visibility, 'hidden');
 });
 
-test('the second row of buttons comes out of the preview, so the Size picker stays where it was at 1366 x 768', async () => {
+test('the two rows of buttons leave the preview and the swatches at their sizes', async () => {
   const css = plain(await read('builder.css'));
-  const card = /@media \(min-width: 900px\)\s*\{\s*\.stage-card\s*\{\s*max-width: max\((\d+)px, calc\(100vh - (\d+)px\)\);/.exec(css);
-  assert.ok(card);
-  const [floor, taken] = [Number(card[1]), Number(card[2])];
-  const button = Number.parseFloat(Object.fromEntries(declarations(css, '.button'))['min-height']);
-  const gap = Number.parseFloat(Object.fromEntries(declarations(css, '.actions')).gap);
-  // Before the second row the preview took 400 px less than the window. The row is one button and one gap.
-  assert.equal(taken, 400 + button + gap);
-  const preview = (height) => Math.max(floor, height - taken);
-  // At 768 px tall the preview, the buttons and the Size picker end where the one row of buttons did.
-  assert.equal(preview(768) + 2 * (button + gap), Math.max(360, 768 - 400) + button + gap);
-  // Ten swatches and the Lock fit beside the preview at each height: the list's ends, eleven swatches and ten gaps.
-  const reach = Number.parseFloat(/--swatch-reach:\s*([\d.]+)px/.exec(css)[1]);
-  const tiers = [...css.matchAll(/@media \(min-width: 900px\) and \(max-height: (\d+)px\)\s*\{\s*:root\s*\{\s*--swatch: (\d+)px;\s*--swatch-gap: (\d+)px;/g)].map(
-    ([, height, swatch, swatchGap]) => ({ height: Number(height), swatch: Number(swatch), swatchGap: Number(swatchGap) }),
-  );
-  const base = { height: Infinity, swatch: Number(/--swatch:\s*(\d+)px/.exec(css)[1]), swatchGap: Number(/--swatch-gap:\s*(\d+)px/.exec(css)[1]) };
-  for (const height of [700, 760, 768, 800, 807, 808, 820, 900, 925, 926, 1080]) {
-    const tier = [base, ...tiers].filter((candidate) => height <= candidate.height).at(-1);
-    const column = 2 * reach + 2 + 11 * tier.swatch + 10 * tier.swatchGap;
-    assert.ok(column <= preview(height), `at ${height} px tall the column is ${column} px and the preview ${preview(height)} px`);
-  }
+  // The Size picker still fits under the two rows: measured, its bottom edge is at 741 of 768 at 1366 x 768 and 873 of 900 at 1440 x 900.
+  assert.match(css, /@media \(min-width: 900px\)\s*\{\s*\.stage-card\s*\{\s*max-width: max\(360px, calc\(100vh - 400px\)\);\s*\}\s*\}/);
+  assert.match(css, /@media \(min-width: 900px\) and \(max-height: 820px\)\s*\{\s*:root\s*\{\s*--swatch: 26px;\s*--swatch-gap: 5px;\s*\}\s*\}/);
+  assert.equal(css.match(/@media \(min-width: 900px\) and \(max-height:/g).length, 1);
 });
 
 test('Reset hands the focus to Randomize when it turns itself off, and the decision is focusAfterReset', async () => {

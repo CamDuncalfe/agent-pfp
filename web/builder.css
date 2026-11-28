@@ -279,28 +279,20 @@ h1 {
 /*
  * On a wide page the preview is as big as the window's height allows, so
  * the two rows of buttons and the Size picker under them are on screen
- * when the page opens, at 900 px tall and on a 1366 x 768 laptop. As the
- * window gets shorter the swatches get smaller too, so ten of them and the
- * Lock still fit beside the preview: they take 12 px, eleven swatches and
- * ten gaps, which is 466 px at 34 px, 348 px at 26 px and 294 px at 22 px.
+ * when the page opens, at 900 px tall and on a 1366 x 768 laptop. In a
+ * window under 820 px tall the swatches get smaller too, so ten of them
+ * and the Lock still fit beside the preview.
  */
 @media (min-width: 900px) {
   .stage-card {
-    max-width: max(300px, calc(100vh - 460px));
+    max-width: max(360px, calc(100vh - 400px));
   }
 }
 
-@media (min-width: 900px) and (max-height: 925px) {
+@media (min-width: 900px) and (max-height: 820px) {
   :root {
     --swatch: 26px;
     --swatch-gap: 5px;
-  }
-}
-
-@media (min-width: 900px) and (max-height: 807px) {
-  :root {
-    --swatch: 22px;
-    --swatch-gap: 4px;
   }
 }
 

@@ -127,15 +127,19 @@ export function linkedPicks(styleId, notice, search) {
  */
 export function createLinkedPicks(linked) {
   let pending = linked;
+  /** The style whose link picks are still in the address, until the page writes the address again. */
+  let inAddress = null;
   return {
     /**
      * A style starts to load. Returns whether the link's picks are for it,
      * so the address keeps them while it loads and a reload opens the same picture.
+     * When it returns false the page writes the style alone in the address.
      * @param {string} styleId
      * @returns {boolean}
      */
     open(styleId) {
       if (pending?.styleId !== styleId) pending = null;
+      inAddress = pending ? styleId : null;
       return pending !== null;
     },
     /**
@@ -149,9 +153,21 @@ export function createLinkedPicks(linked) {
       pending = null;
       return selection;
     },
-    /** The style failed to load. Opened again, it starts on its first tiles. */
-    fail() {
+    /**
+     * The style on screen failed to load. Opened again, it starts on its
+     * first tiles. Returns whether the address still has the link's picks
+     * for it, which is when it failed before its first render wrote the
+     * address. The page then writes the style alone, so a reload doesn't ask
+     * for picks the page has dropped. A load another pick has superseded
+     * never gets here: createStyleSwitcher in src/styles.js ignores its failure.
+     * @param {string} styleId
+     * @returns {boolean}
+     */
+    fail(styleId) {
+      const dropFromAddress = inAddress === styleId;
       pending = null;
+      inAddress = null;
+      return dropFromAddress;
     },
   };
 }

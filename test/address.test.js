@@ -152,12 +152,35 @@ test('another style picked while the link\'s style loads drops the picks, and th
   assert.equal(picks.open('fixture-shapes'), false);
 });
 
-test('a failed load drops the picks, so the style opened again starts on its first tiles', () => {
+test('the link\'s style failing before its first render drops the picks, from the address too', () => {
   const picks = createLinkedPicks(linkedPicks('fixture-shapes', '', linkSearch));
   assert.equal(picks.open('fixture-shapes'), true);
-  picks.fail();
+  // The address still has the link's picks, so the page writes the style alone.
+  assert.equal(picks.fail('fixture-shapes'), true);
+  // Opened again, the style starts on its first tiles.
   assert.equal(picks.open('fixture-shapes'), false);
   assert.equal(picks.take(shapes), null);
+  // A second failure finds the address already without the picks.
+  assert.equal(picks.fail('fixture-shapes'), false);
+});
+
+test('a failure after the picks were taken, before the render wrote the address, still drops them from the address', () => {
+  const picks = createLinkedPicks(linkedPicks('fixture-shapes', '', linkSearch));
+  picks.open('fixture-shapes');
+  picks.take(shapes);
+  assert.equal(picks.fail('fixture-shapes'), true);
+});
+
+test('a style failing without the link\'s picks in the address leaves the address alone', () => {
+  // Another style was opened, and the page wrote that style alone in the address when it started to load.
+  const picks = createLinkedPicks(linkedPicks('fixture-shapes', '', linkSearch));
+  picks.open('fixture-shapes');
+  picks.open('other');
+  assert.equal(picks.fail('other'), false);
+  // An address with an unknown style never kept picks.
+  const unknown = createLinkedPicks(linkedPicks('fixture-shapes', 'notice', '?style=gone&eyes=bars'));
+  unknown.open('fixture-shapes');
+  assert.equal(unknown.fail('fixture-shapes'), false);
 });
 
 test('an address with an unknown style has no picks to keep', () => {

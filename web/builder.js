@@ -839,8 +839,8 @@ function createSwitcher(styleCount, linked) {
       // No tile is the pick now, so a click or Space on the failed one picks it and opens it once more.
       showCharacterPick(characterPick(entry, true));
       setStatus(`Could not open ${entry.name}. ${reason(error)}`, true);
-      // Opened again, the style starts on its first tiles.
-      picks.fail();
+      // Opened again, the style starts on its first tiles, and the address drops the link's picks for it.
+      if (picks.fail(entry.id)) showStyleInAddress(entry.id);
     },
   });
 }
