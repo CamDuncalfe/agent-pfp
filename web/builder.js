@@ -42,6 +42,13 @@ import {
 import { compositeLayers } from '../src/composite.js';
 import { pictureToSave, planDownload, sizePicker, sizePickerShown } from '../src/download.js';
 import { LOCAL_STYLES_PREFIX, isPixelArt, mayLoadLocalStyles, mergeStyleLists } from '../src/local-styles.js';
+import {
+  MINI_PREVIEW_NAME,
+  focusAfterMiniPreview,
+  miniPreviewShown,
+  scrollBackBehavior,
+  shareOnScreen,
+} from '../src/mini-preview.js';
 
 import {
   comingSoonEntries,
@@ -80,6 +87,10 @@ const previewEl = document.querySelector('#preview');
 const stageCardEl = document.querySelector('.stage-card');
 const sparklesEl = document.querySelector('.sparkles');
 const circleEl = document.querySelector('#circle');
+const stageColumnEl = document.querySelector('.stage-column');
+const miniPreviewEl = document.querySelector('#mini-preview');
+const miniCanvasEl = document.querySelector('#mini-canvas');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 /**
  * The style on screen: its manifest, the function that redraws it and the
@@ -125,9 +136,54 @@ function putPicture(canvasEl, picture) {
   canvasEl.getContext('2d').putImageData(new ImageData(picture.data, picture.width, picture.height), 0, 0);
 }
 
-/** Empty the preview. */
+/** Whether a finished picture is in the small preview. clearPreview empties it and a render fills it. */
+let miniHasPicture = false;
+
+/** Empty the preview and the small preview, and take the small preview off screen. */
 function clearPreview() {
   previewEl.getContext('2d').clearRect(0, 0, previewEl.width, previewEl.height);
+  miniCanvasEl.getContext('2d').clearRect(0, 0, miniCanvasEl.width, miniCanvasEl.height);
+  miniHasPicture = false;
+  updateMiniPreview();
+}
+
+/**
+ * Show the small preview while miniPreviewShown in src/mini-preview.js says
+ * so. It is pinned to the screen, so nothing else on the page moves.
+ * web/builder.css slides it in and out with the shown class. While it is
+ * gone, its slide out included, it is inert, so the keyboard, a tap and a
+ * screen reader don't reach it. When it had the focus, the focus goes to
+ * the preview's section first (focusAfterMiniPreview).
+ */
+function updateMiniPreview() {
+  const screen = { width: window.innerWidth, height: window.innerHeight };
+  const share = shareOnScreen(previewEl.getBoundingClientRect(), screen);
+  const shown = miniPreviewShown({ pageWidth: window.innerWidth, share, hasPicture: miniHasPicture });
+  const hadFocus = document.activeElement === miniPreviewEl;
+  if (focusAfterMiniPreview({ shown, hadFocus }) === 'preview') stageColumnEl.focus({ preventScroll: true });
+  miniPreviewEl.classList.toggle('shown', shown);
+  miniPreviewEl.inert = !shown;
+}
+
+/** Look again once a frame at most, on each scroll and resize. */
+let miniPreviewFrame = 0;
+function scheduleMiniPreview() {
+  if (miniPreviewFrame) return;
+  miniPreviewFrame = requestAnimationFrame(() => {
+    miniPreviewFrame = 0;
+    updateMiniPreview();
+  });
+}
+
+/**
+ * Tapping the small preview scrolls the page back up to the big one, in one
+ * jump with reduced motion on. When the small preview had the focus, the
+ * focus goes to the preview's section, because the small preview goes away.
+ */
+function scrollBackToPreview() {
+  const hadFocus = document.activeElement === miniPreviewEl;
+  stageColumnEl.scrollIntoView({ behavior: scrollBackBehavior(reducedMotion.matches), block: 'start' });
+  if (hadFocus) stageColumnEl.focus({ preventScroll: true });
 }
 
 /**
@@ -540,6 +596,10 @@ function createRenderer(manifest, baseUrl, isOnScreen) {
       const { width, height } = manifest.canvas;
       const picture = compositeLayers(width, height, rasters);
       putPicture(previewEl, picture);
+      // The small preview gets the same finished picture. The browser scales it down, and nothing is stacked again.
+      putPicture(miniCanvasEl, picture);
+      miniHasPicture = true;
+      updateMiniPreview();
       setFinished(picture);
       drawn = selection;
       if (settle) replay(stageCardEl, 'settle');
@@ -914,6 +974,11 @@ function createSwitcher(styleCount, linked) {
       previewEl.width = manifest.canvas.width;
       previewEl.height = manifest.canvas.height;
       previewEl.classList.toggle('pixel-art', isPixelArt(manifest.canvas.width));
+      miniCanvasEl.width = manifest.canvas.width;
+      miniCanvasEl.height = manifest.canvas.height;
+      miniCanvasEl.classList.toggle('pixel-art', isPixelArt(manifest.canvas.width));
+      // Another canvas size can change how much of the big picture is on screen without a scroll.
+      scheduleMiniPreview();
       buildControls(manifest);
       // A link opens on its picture. src/address.js reads the picks and falls back for one the style doesn't have.
       const linkedSelection = picks.take(manifest);
@@ -951,6 +1016,11 @@ function showName() {
 
 async function start() {
   showName();
+  miniPreviewEl.setAttribute('aria-label', MINI_PREVIEW_NAME);
+  miniPreviewEl.addEventListener('click', scrollBackToPreview);
+  window.addEventListener('scroll', scheduleMiniPreview, { passive: true });
+  window.addEventListener('resize', scheduleMiniPreview);
+  updateMiniPreview();
   try {
     const indexUrl = new URL(STYLE_INDEX, location.href);
     const localIndexUrl = new URL(LOCAL_STYLE_INDEX, location.href);
@@ -998,7 +1068,10 @@ async function start() {
       const { target } = event;
       if (!(target instanceof HTMLInputElement)) return;
       // The Circle switch shows the preview cut to a circle. The picture stays as it is.
-      if (target === circleEl) stageCardEl.classList.toggle('round', circleEl.checked);
+      if (target === circleEl) {
+        stageCardEl.classList.toggle('round', circleEl.checked);
+        miniPreviewEl.classList.toggle('round', circleEl.checked);
+      }
       // A size changes what Download saves next, and a character tile opens another style (see basesEl). Neither redraws here.
       else if (target.name === SIZE_NAME || target.name === BASE_NAME) return;
       // A lock changes what Randomize does next. The picture stays as it is.
