@@ -50,6 +50,7 @@ import {
   scrollClearOfBar,
   shareOnScreen,
 } from '../src/mini-preview.js';
+import { WIDE_QUERY, placeLaterControls, refocusAfterMove } from '../src/page-order.js';
 
 import {
   comingSoonEntries,
@@ -93,6 +94,31 @@ const miniBarEl = document.querySelector('#mini-bar');
 const miniPreviewEl = document.querySelector('#mini-preview');
 const miniCanvasEl = document.querySelector('#mini-canvas');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const widePage = matchMedia(WIDE_QUERY);
+/** The parts placeLaterControls moves, and the places they go. */
+const laterControls = {
+  actions: document.querySelector('#actions'),
+  stageColumn: stageColumnEl,
+  afterPanel: document.querySelector('#after-panel'),
+  status: statusEl,
+  shareActions: document.querySelector('#share-actions'),
+  size: sizeEl,
+};
+
+/**
+ * Put Copy link, Reset and Size where src/page-order.js says for the
+ * page's width: in the preview's column from 900 px, after the trait panel
+ * under it. The markup then has the order the screen shows, so the keyboard
+ * and a screen reader meet the controls in that order. This runs when the
+ * page opens and each time the width crosses 900 px, before the browser
+ * lays the page out again. When a move took the focus off a control, it
+ * goes back to it (refocusAfterMove).
+ */
+function placeControls() {
+  const had = document.activeElement;
+  const moved = placeLaterControls(widePage.matches, laterControls);
+  if (refocusAfterMove({ had, now: document.activeElement, moved })) had.focus({ preventScroll: true });
+}
 
 /**
  * The style on screen: its manifest, the function that redraws it and the
@@ -1044,6 +1070,8 @@ function showName() {
 }
 
 async function start() {
+  placeControls();
+  widePage.addEventListener('change', placeControls);
   showName();
   miniPreviewEl.setAttribute('aria-label', MINI_PREVIEW_NAME);
   miniPreviewEl.addEventListener('click', scrollBackToPreview);

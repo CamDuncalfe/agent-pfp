@@ -332,11 +332,39 @@ h1 {
   }
 }
 
+/*
+ * Under 900 px one column, from the top: the preview with its swatches,
+ * Randomize and Download image, the status line, the trait panel, then
+ * Copy link and Reset and Size in #after-panel (src/page-order.js). The
+ * panel is 24 px under the buttons, and the box after it 28 px under the
+ * panel. From 900 px the box is empty and takes no room (.after-panel:empty).
+ */
 @media (max-width: 899px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
+    gap: 24px;
   }
+
+  .status {
+    margin-top: -8px;
+  }
+}
+
+.after-panel {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin-top: 4px;
+}
+
+/*
+ * Empty, as it is from 900 px, the box takes no room and no grid cell. It
+ * is hidden only while empty: the browser lays the page out at a new width
+ * before web/builder.js moves the controls, and a focused control in a box
+ * hidden at that moment would lose the focus.
+ */
+.after-panel:empty {
+  display: none;
 }
 
 /*
@@ -737,12 +765,16 @@ label.swatch:has(input:focus-visible) {
 /* ---- Buttons --------------------------------------------------------- */
 
 /*
- * The buttons are one flex row that wraps, so a button goes to the next
- * line before two of them overlap. On a page 900 px wide or more they are
- * two rows: Randomize and Download image, then Copy link and Reset. The
- * tracks can shrink, so at a big zoom a button's text wraps inside it.
+ * Under 900 px Randomize and Download image are one flex row that wraps,
+ * so a button goes to the next line before two of them overlap, and Copy
+ * link and Reset are another, after the trait panel (.more-actions in
+ * #after-panel). On a page 900 px wide or more the four are one grid of
+ * two rows: Randomize and Download image, then Copy link and Reset, whose
+ * row shares the grid's columns (subgrid). The tracks can shrink, so at a
+ * big zoom a button's text wraps inside it.
  */
-.actions {
+.actions,
+.more-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
@@ -752,6 +784,13 @@ label.swatch:has(input:focus-visible) {
   .actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, max-content));
+    justify-items: start;
+  }
+
+  .more-actions {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
     justify-items: start;
   }
 }
@@ -774,10 +813,13 @@ label.swatch:has(input:focus-visible) {
   visibility: hidden;
 }
 
-.stage-row:has(.swatches:not([hidden])) ~ .actions,
-.stage-row:has(.swatches:not([hidden])) ~ .size-picker,
-.stage-row:has(.swatches:not([hidden])) ~ .status {
-  margin-left: calc(var(--swatch) + 28px);
+/* From 900 px the buttons, Size and the status line start past the swatch column. Under 900 px they start at the left. */
+@media (min-width: 900px) {
+  .stage-row:has(.swatches:not([hidden])) ~ .actions,
+  .stage-row:has(.swatches:not([hidden])) ~ .size-picker,
+  .stage-row:has(.swatches:not([hidden])) ~ .status {
+    margin-left: calc(var(--swatch) + 28px);
+  }
 }
 
 .button {
@@ -1295,20 +1337,19 @@ label.tile:not(.swatch):has(input:focus-visible) {
     inset: -10px;
   }
 
-  .stage-row:has(.swatches:not([hidden])) ~ .actions,
-  .stage-row:has(.swatches:not([hidden])) ~ .size-picker,
-  .stage-row:has(.swatches:not([hidden])) ~ .status {
-    margin-left: 0;
-  }
-
   /*
-   * Randomize takes the first line and Download image the second. Copy
-   * link and Reset share the third, at their own widths, and Reset wraps
-   * to a line of its own when they don't fit, with the page zoomed in.
+   * Randomize and Download image share a line and fill it. Each starts at
+   * the width of its text on one line and gets half the room left over, so
+   * Download image is the wider. When the two don't fit that way, on a
+   * 320 px screen or with the page zoomed in, Download image wraps to a
+   * line of its own and each fills its line. Copy link and Reset share a
+   * line after the panel, at their own widths, and Reset wraps to a line of
+   * its own when they don't fit.
    */
   #randomize,
   #download {
-    flex: 1 1 100%;
+    flex: 1 1 auto;
+    padding: 0 12px;
   }
 
   .trait {

@@ -52,7 +52,8 @@
             </div>
           </div>
 
-          <div class="actions">
+          <!-- Under 900 px web/builder.js moves Copy link, Reset and Size into #after-panel, after the trait panel (src/page-order.js). -->
+          <div id="actions" class="actions">
             <button type="button" id="randomize" class="button primary" disabled>
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.1 6.4 6.4 2.1-6.4 2.1L12 19.5l-2.1-6.4-6.4-2.1 6.4-2.1z" /></svg>
               Randomize
@@ -61,14 +62,16 @@
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" /></svg>
               Download image
             </button>
-            <button type="button" id="copy-link" class="button" disabled>
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2" /></svg>
-              <span class="copy-link-label"><span id="copy-link-text" aria-live="polite">Copy link</span><span class="copy-link-sizer" aria-hidden="true">Copy link</span><span class="copy-link-sizer" aria-hidden="true">Link copied</span></span>
-            </button>
-            <button type="button" id="reset" class="button quiet" disabled>
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4h4" /></svg>
-              Reset
-            </button>
+            <div id="share-actions" class="more-actions">
+              <button type="button" id="copy-link" class="button" disabled>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2" /></svg>
+                <span class="copy-link-label"><span id="copy-link-text" aria-live="polite">Copy link</span><span class="copy-link-sizer" aria-hidden="true">Copy link</span><span class="copy-link-sizer" aria-hidden="true">Link copied</span></span>
+              </button>
+              <button type="button" id="reset" class="button quiet" disabled>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4h4" /></svg>
+                Reset
+              </button>
+            </div>
           </div>
 
           <fieldset id="size" class="size-picker" hidden disabled>
@@ -92,6 +95,8 @@
             </div>
           </div>
         </section>
+
+        <div id="after-panel" class="after-panel"></div>
       </form>
     </main>
     <!-- The words and the two addresses come from src/brand.js, and a test checks this paragraph against it. -->
