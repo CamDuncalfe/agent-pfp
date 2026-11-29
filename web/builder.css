@@ -458,8 +458,12 @@ label.swatch:has(input:focus-visible) {
     var(--ink) calc(100% - 0.5px),
     transparent 100%
   );
+  /*
+   * No fade: #preview's clip goes from inset() to circle(), two shapes that
+   * don't interpolate, so the clip changes at once. The ring changes with
+   * it, so it is never on a square picture or missing from a round one.
+   */
   opacity: 0;
-  transition: opacity 0.38s var(--ease-out);
 }
 
 .stage-card.round .stage::after {

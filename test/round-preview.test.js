@@ -105,6 +105,22 @@ test('with Circle on, the circle has a 2 px ink edge all the way round, on the s
   assert.equal(rule(css, '.stage-card.round .stage::after').opacity, '1');
 });
 
+test('the ring switches at the same moment as the clip, in both directions', async () => {
+  const css = await readWeb('builder.css');
+  // Square the clip is an inset(), round a circle(). Two shapes of a different kind don't
+  // interpolate, so the browser changes the clip at once, whatever its transition says.
+  assert.match(rule(css, '#preview')['clip-path'], /^inset\(/);
+  assert.match(rule(css, '.stage-card.round #preview')['clip-path'], /^circle\(/);
+  // So the ring has no fade of its own: a fade would leave it over the square picture
+  // after Circle goes off, and faint on the round crop after Circle goes on.
+  for (const selector of ['.stage::after', '.stage-card.round .stage::after']) {
+    const ring = rule(css, selector);
+    assert.equal(ring.transition, undefined, `${selector} has no transition`);
+    assert.equal(ring['transition-duration'], undefined, `${selector} has no transition duration`);
+  }
+  assert.doesNotMatch(css, /\.stage::after[^{]*\{[^}]*transition/);
+});
+
 test('with Circle on, the room round the circle is the paper token the page background uses', async () => {
   const css = await readWeb('builder.css');
   assert.equal(rule(css, 'body').background, 'var(--paper)');
