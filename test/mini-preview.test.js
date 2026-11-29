@@ -198,11 +198,11 @@ test('the bar holds the name at the page left padding and the small preview at i
   assert.equal(bar.padding, '12px var(--page-pad) 0');
   // The bar takes its side padding from the rule the page uses: 32 px, and 16 px on a phone.
   assert.equal(rootValue(css, '--page-pad'), '32px');
-  assert.equal(rule(css, 'main').padding, '8px var(--page-pad) 64px');
+  assert.equal(rule(css, 'main').padding, '8px var(--page-pad) 40px');
   assert.equal(rule(css, '.topbar').padding, '20px var(--page-pad)');
   const phone = /@media \(max-width: 560px\)\s*\{([\s\S]*?)\n\}/.exec(plain(css))[1];
   assert.match(phone, /:root \{[^}]*--page-pad: 16px;/);
-  assert.match(phone, /main \{\s*padding: 4px var\(--page-pad\) 48px;/);
+  assert.match(phone, /main \{\s*padding: 4px var\(--page-pad\) 40px;/);
   assert.match(phone, /\.topbar \{\s*padding: 14px var\(--page-pad\);/);
   assert.doesNotMatch(plain(css), /padding: [^;]*\b32px/, 'no side padding of 32 px outside --page-pad');
   // 12 px above the small preview, then 96 px, its 4 px shadow and 12 px: 124 px.
