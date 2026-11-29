@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "style": "frog",
-  "name": "Frog",
+  "style": "koala",
+  "name": "Koala",
   "canvas": {
     "width": 1024,
     "height": 1024,
@@ -80,9 +80,9 @@
       ],
       "options": [
         {
-          "id": "frog",
-          "label": "Frog",
-          "src": "layers/character/frog.png"
+          "id": "koala",
+          "label": "Koala",
+          "src": "layers/character/koala.png"
         }
       ]
     },
@@ -95,10 +95,10 @@
         "right"
       ],
       "zone": {
-        "x": 156,
-        "y": 736,
-        "width": 694,
-        "height": 288
+        "x": 55,
+        "y": 780,
+        "width": 896,
+        "height": 244
       },
       "options": [
         {
@@ -124,29 +124,56 @@
       ]
     },
     {
-      "id": "eyes",
-      "label": "Eyes",
+      "id": "mouth",
+      "label": "Mouth",
       "zone": {
-        "x": 411,
-        "y": 323,
-        "width": 341,
-        "height": 141
+        "x": 453,
+        "y": 623,
+        "width": 215,
+        "height": 130
       },
       "options": [
         {
           "id": "default",
-          "label": "Round",
+          "label": "Flat",
+          "src": "layers/mouth/default.png"
+        },
+        {
+          "id": "laugh",
+          "label": "Laugh",
+          "src": "layers/mouth/laugh.png"
+        },
+        {
+          "id": "tongue-out",
+          "label": "Tongue out",
+          "src": "layers/mouth/tongue-out.png"
+        }
+      ]
+    },
+    {
+      "id": "eyes",
+      "label": "Eyes",
+      "zone": {
+        "x": 406,
+        "y": 464,
+        "width": 283,
+        "height": 84
+      },
+      "options": [
+        {
+          "id": "default",
+          "label": "Deadpan",
           "src": "layers/eyes/default.png"
         },
         {
-          "id": "sleepy",
-          "label": "Sleepy",
-          "src": "layers/eyes/sleepy.png"
+          "id": "angry",
+          "label": "Angry",
+          "src": "layers/eyes/angry.png"
         },
         {
-          "id": "side-eye",
-          "label": "Side-eye",
-          "src": "layers/eyes/side-eye.png"
+          "id": "wide",
+          "label": "Wide",
+          "src": "layers/eyes/wide.png"
         },
         {
           "id": "closed",
@@ -158,11 +185,18 @@
     {
       "id": "headwear",
       "label": "Headwear",
-      "optional": true,
-      "over": [
-        "eyes"
-      ],
+      "zone": {
+        "x": 263,
+        "y": 245,
+        "width": 519,
+        "height": 195
+      },
       "options": [
+        {
+          "id": "no-hat",
+          "label": "No hat",
+          "src": "layers/headwear/no-hat.png"
+        },
         {
           "id": "beanie",
           "label": "Beanie",

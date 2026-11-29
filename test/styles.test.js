@@ -22,6 +22,7 @@ import {
   unknownStyleNotice,
   validateStyleIndex,
 } from '../src/styles.js';
+import { linkedPicks } from '../src/address.js';
 
 const run = promisify(execFile);
 const rootUrl = new URL('../', import.meta.url);
@@ -44,7 +45,7 @@ async function runCli(args) {
 }
 
 /** The characters styles/index.json offers, in the order of the Character tab. */
-const STYLES = ['Alien', 'Bear', 'Fox', 'Cat', 'Raccoon', 'Frog', 'Duck', 'Penguin', 'Owl', 'Rabbit', 'Skeleton', 'Cyclops'];
+const STYLES = ['Alien', 'Bear', 'Fox', 'Cat', 'Raccoon', 'Koala', 'Duck', 'Penguin', 'Owl', 'Rabbit', 'Skeleton', 'Cyclops'];
 
 test('styles/index.json lists the twelve characters and no fixture style', async () => {
   const index = await loadIndex();
@@ -72,6 +73,17 @@ test('the builder opens on the alien when the address has no style', async () =>
     assert.deepEqual(styleFromSearch(index, search), { entry: index.styles[0], notice: '' }, search);
     assert.equal(styleFromSearch(index, search).entry.id, 'alien', search);
   }
+});
+
+test('a link to the frog opens the alien on its first tiles', async () => {
+  // The index has no frog, and links that name him are out there.
+  const index = await loadIndex();
+  const search = '?style=frog&background=sky&clothes=hoodie&eyes=default&headwear=cowboy-hat&eyewear=clear-glasses';
+  const { entry, notice } = styleFromSearch(index, search);
+  assert.equal(entry.id, 'alien');
+  assert.equal(notice, unknownStyleNotice('frog', index.styles[0]));
+  // The frog's picks are not for the alien, so none of them loads.
+  assert.equal(linkedPicks(entry.id, notice, search), null);
 });
 
 test('fixtures/index.json lists the two passing fixture styles with paths from the repository root', async () => {
