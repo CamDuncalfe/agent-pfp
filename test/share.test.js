@@ -6,10 +6,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { REDIRECT_PAGE, buildSite } from '../bin/build-site.js';
-import { makeShareImages, styleReader, writeShareImages } from '../bin/make-share-images.js';
+import { makeShareImages, shareImageBytes, styleReader, writeShareImages } from '../bin/make-share-images.js';
 import { CARD, CARD_PICKS, DESCRIPTION, ICON, SHARE_TITLE, SITE_URL } from '../src/brand.js';
 import { createRaster } from '../src/composite.js';
-import { readPng } from '../src/png.js';
+import { cutToPalette, paletteRaster } from '../src/palette.js';
+import { encodePng, readPng } from '../src/png.js';
 import { checkPicture } from '../src/render-check.js';
 import { CARD_URL, finishedPicture, iconSelection, pickRect, pickSelection, rectHeight, shareTags } from '../src/share.js';
 
@@ -67,8 +68,10 @@ async function writeRoot() {
   await mkdir(join(root, 'web'), { recursive: true });
   const outside = join(base, 'outside.txt');
   await writeFile(outside, 'keep me');
+  const card = createRaster(2, 2);
+  card.data.set([10, 20, 30, 255, 40, 50, 60, 255, 10, 20, 30, 255, 200, 100, 0, 255]);
   const images = [
-    { file: 'web/card.png', raster: createRaster(2, 2) },
+    { file: 'web/card.png', raster: card, palette: true },
     { file: 'web/icon-16.png', raster: createRaster(1, 1) },
   ];
   return { base, root, outside, images };
@@ -78,8 +81,11 @@ test('writeShareImages writes each picture into web/', async () => {
   const { base, root, images } = await writeRoot();
   try {
     await writeShareImages(root, images);
-    assert.equal((await readPng(join(root, 'web', 'card.png'))).width, 2);
-    assert.equal((await readPng(join(root, 'web', 'icon-16.png'))).width, 1);
+    const cardBytes = await readFile(join(root, 'web', 'card.png'));
+    assert.equal(cardBytes[25], 3, 'the card is written with a palette');
+    assert.deepEqual(Buffer.from((await readPng(join(root, 'web', 'card.png'))).data), Buffer.from(images[0].raster.data));
+    const icon = await readFile(join(root, 'web', 'icon-16.png'));
+    assert.ok(icon.equals(encodePng(images[1].raster)), 'the icon is written in full colour');
     assert.deepEqual((await readdir(join(root, 'web'))).sort(), ['card.png', 'icon-16.png'], 'no temporary file is left');
   } finally {
     await rm(base, { recursive: true, force: true });
@@ -93,6 +99,19 @@ test('writeShareImages refuses a picture path that is a symlink, and writes noth
     await assert.rejects(writeShareImages(root, images), /icon-16\.png is a symlink/);
     assert.equal(await readFile(outside, 'utf8'), 'keep me');
     assert.deepEqual((await readdir(join(root, 'web'))).sort(), ['icon-16.png'], 'the card is not written either');
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test('a see-through card is refused before writeShareImages writes any picture', async () => {
+  const { base, root, images } = await writeRoot();
+  try {
+    await writeFile(join(root, 'web', 'card.png'), 'old card');
+    images[0].raster.data[3] = 0;
+    await assert.rejects(writeShareImages(root, images), /pixel 0 is see-through/);
+    assert.equal(await readFile(join(root, 'web', 'card.png'), 'utf8'), 'old card');
+    assert.deepEqual(await readdir(join(root, 'web')), ['card.png'], 'no icon and no temporary file');
   } finally {
     await rm(base, { recursive: true, force: true });
   }
@@ -237,13 +256,74 @@ test('the pictures in web/ match the layers: the card and the three icons drawn 
       ['web/apple-touch-icon.png', 180, 180],
     ],
   );
-  for (const { file, raster } of images) {
+  assert.deepEqual(images.map(({ palette }) => Boolean(palette)), [true, false, false, false], 'only the card has a palette');
+  for (const { file, raster, palette } of images) {
     const saved = await readPng(join(repo, ...file.split('/')));
     assert.equal(`${saved.width}x${saved.height}`, `${raster.width}x${raster.height}`, `${file} has the size it is drawn at`);
+    // The card is cut to its palette the way the script cuts it.
+    const expected = palette ? paletteRaster(cutToPalette(raster)) : raster;
     // Compare without printing a million bytes when they differ.
-    const differ = Buffer.compare(Buffer.from(saved.data), Buffer.from(raster.data)) !== 0;
+    const differ = Buffer.compare(Buffer.from(saved.data), Buffer.from(expected.data)) !== 0;
     assert.ok(!differ, `${file} doesn't match the layers. Run npm run share-images and commit the result.`);
   }
+});
+
+/** The chunks of a PNG file, as [type, body]. */
+function pngChunks(bytes) {
+  const out = [];
+  for (let at = 8; at < bytes.length; ) {
+    const length = bytes.readUInt32BE(at);
+    out.push([bytes.toString('latin1', at + 4, at + 8), bytes.subarray(at + 8, at + 8 + length)]);
+    at += 12 + length;
+  }
+  return out;
+}
+
+test('web/card.png is a PNG with a palette of 256 colours at most, 1200 x 630, opaque and under 300,000 bytes', async () => {
+  const bytes = await readFile(join(repo, 'web', 'card.png'));
+  assert.ok(bytes.length < 300_000, `web/card.png is ${bytes.length} bytes, and it has to be under 300,000`);
+  const parts = pngChunks(bytes);
+  const types = parts.map(([type]) => type);
+  const header = parts[0][1];
+  assert.equal(types[0], 'IHDR');
+  assert.deepEqual([header.readUInt32BE(0), header.readUInt32BE(4)], [1200, 630]);
+  assert.equal(header[9], 3, 'colour type 3, a palette');
+  assert.equal(header[8], 8, '8 bits a pixel');
+  const palette = parts.find(([type]) => type === 'PLTE')[1];
+  assert.ok(palette.length % 3 === 0 && palette.length / 3 <= 256, `the palette holds ${palette.length / 3} colours`);
+  assert.ok(!types.includes('tRNS'), 'no palette colour is see-through');
+});
+
+test('the card with a palette is off the full-colour card by 64 at most in a channel, and by under 2 on average', async () => {
+  const [{ raster }] = await makeShareImages({ root: repo });
+  const saved = await readPng(join(repo, 'web', 'card.png'));
+  assert.equal(saved.data.length, raster.data.length);
+  let worst = 0;
+  let total = 0;
+  for (let at = 0; at < raster.data.length; at += 4) {
+    for (let channel = 0; channel < 3; channel += 1) {
+      const off = Math.abs(saved.data[at + channel] - raster.data[at + channel]);
+      total += off;
+      if (off > worst) worst = off;
+    }
+  }
+  const average = total / ((raster.data.length / 4) * 3);
+  assert.ok(worst <= 64, `a channel is off by ${worst}`);
+  assert.ok(average < 2, `the average is ${average}`);
+});
+
+test('the icon files hold the bytes the script writes for them, in full colour', async () => {
+  const icons = (await makeShareImages({ root: repo })).slice(1);
+  for (const image of icons) {
+    const bytes = await readFile(join(repo, ...image.file.split('/')));
+    assert.ok(shareImageBytes(image).equals(bytes), `${image.file} is not the bytes encodePng writes`);
+    assert.ok(shareImageBytes(image).equals(encodePng(image.raster)), image.file);
+  }
+});
+
+test('package.json still has pngjs as its one dependency', async () => {
+  const pkg = JSON.parse(await readFile(join(repo, 'package.json'), 'utf8'));
+  assert.deepEqual(Object.keys(pkg.dependencies ?? {}), ['pngjs']);
 });
 
 test('the card is opaque, so no cell shows through', async () => {
