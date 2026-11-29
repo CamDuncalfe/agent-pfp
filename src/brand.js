@@ -12,6 +12,8 @@
  * page's script, so its head holds the share tags as text. They are the
  * lines shareTags('web/') in src/share.js writes, and test/share.test.js fails
  * when they differ. After a change here, paste those lines into the page.
+ * The line at the foot of the page works the same way: the page holds the
+ * paragraph footerParagraph() writes as text, and a test checks it.
  *
  * This module has no Node or browser dependencies.
  */
@@ -117,3 +119,37 @@ export const ICON = Object.freeze({
     { file: 'web/apple-touch-icon.png', size: 180, rel: 'apple-touch-icon' },
   ]),
 });
+
+/** The repository on GitHub. */
+export const REPO_URL = 'https://github.com/CamDuncalfe/agent-pfp';
+
+/** The factory log on GitHub. */
+export const FACTORY_LOG_URL = `${REPO_URL}/blob/main/docs/factory-log.md`;
+
+/**
+ * The line at the foot of the builder page, as its text and its two links
+ * in order. web/index.html holds it as the paragraph footerParagraph()
+ * writes, and test/builder-page.test.js fails when they differ. A visitor
+ * follows the links. The page makes no request to them.
+ * @type {readonly (string | { text: string, href: string })[]}
+ */
+export const FOOTER = Object.freeze([
+  'I’m building this during the Qodo Software Factory Hackathon. Coding agents write the code and Qodo reviews each pull request before I merge it. You can read ',
+  Object.freeze({ text: 'the code', href: REPO_URL }),
+  ' and ',
+  Object.freeze({ text: 'the factory log', href: FACTORY_LOG_URL }),
+  ' on GitHub.',
+]);
+
+/** Text safe in HTML, in an attribute too. */
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]);
+}
+
+/** The footer's paragraph as HTML, the way web/index.html holds it. */
+export function footerParagraph() {
+  const parts = FOOTER.map((part) =>
+    typeof part === 'string' ? escapeHtml(part) : `<a href="${escapeHtml(part.href)}">${escapeHtml(part.text)}</a>`,
+  );
+  return `<p>${parts.join('')}</p>`;
+}

@@ -41,3 +41,19 @@ test('each rule is one paragraph, then a Where line, then a Why line', () => {
     assert.ok(lines[2].startsWith('- **Why:** '), `rule ${rule.number} has a Why line last`);
   }
 });
+
+test('the docs name the footer\'s two links to GitHub beside the share tags as the full addresses in the site', async () => {
+  const doc = (file) => readFile(new URL(`../${file}`, import.meta.url), 'utf8');
+  // AGENTS.md: the sentence about relative paths, then the two exceptions.
+  const agents = /Keep each path in the site relative[^\n]*/.exec(text)[0];
+  assert.match(agents, /share tags/);
+  assert.match(agents, /footer of the builder page, two links go to the code and the factory log on GitHub/);
+  // REVIEW.md: the line about full addresses.
+  const review = /^- A pasted link needs full addresses[^\n]*/m.exec(await doc('REVIEW.md'))[0];
+  assert.match(review, /share tags/);
+  assert.match(review, /two links in the builder page's footer to the code and the factory log on GitHub/);
+  // README.md: the part about the page says the line is there, and the part about the site names its links.
+  const readme = await doc('README.md');
+  assert.match(readme, /\n {2}- At the foot of the page, under the builder, one small line says/);
+  assert.match(readme, /The line at the foot of the builder page links to the code and the factory log on GitHub/);
+});

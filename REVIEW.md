@@ -11,7 +11,7 @@ A user builds a profile picture for their coding agent by picking one layer in e
 - I set alignment in the art. When a trait sits wrong I fix the layer. Don't recommend a fix that goes against rule 1 or rule 2.
 - A picture a user downloads is one the render check has drawn (rule 3).
 - The art in a downloaded picture is art I picked and cut into layers (rule 4).
-- A pasted link needs full addresses, so `og:url` and `og:image` in the share tags are absolute. Each other path in the site is relative.
+- A pasted link needs full addresses, so `og:url` and `og:image` in the share tags are absolute. So are the two links in the builder page's footer to the code and the factory log on GitHub, which a visitor follows and the page never loads. Each other path in the site is relative.
 
 ## What to tell me
 
