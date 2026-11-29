@@ -400,6 +400,7 @@ label.swatch:has(input:focus-visible) {
   border-radius: var(--r-card);
   background: var(--card);
   box-shadow: 0 6px 0 var(--ink);
+  transition: background-color 0.38s var(--ease-out);
 }
 
 .stage {
@@ -432,6 +433,37 @@ label.swatch:has(input:focus-visible) {
  */
 .stage-card.round #preview {
   clip-path: circle(closest-side at 50% 50%);
+}
+
+/*
+ * Round, the card is the page's paper around the circle, and the circle
+ * has a 2 px ink edge, the width of --stroke, so its outline holds on a
+ * white picture too. The edge is a ring drawn over the picture on the same
+ * circle, closest-side at the centre, so it fits a canvas of any shape.
+ * It is the page's, not the picture's: Download saves the picture as it is.
+ */
+.stage-card.round {
+  background: var(--paper);
+}
+
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    transparent calc(100% - 2.5px),
+    var(--ink) calc(100% - 2px),
+    var(--ink) calc(100% - 0.5px),
+    transparent 100%
+  );
+  opacity: 0;
+  transition: opacity 0.38s var(--ease-out);
+}
+
+.stage-card.round .stage::after {
+  opacity: 1;
 }
 
 .circle-switch {
@@ -1267,8 +1299,10 @@ label.tile:not(.swatch):has(input:focus-visible) {
   }
 }
 
+/* Round, its outline is the circle's ink edge, like the big preview's, on the bar's paper. */
 .mini-preview.round {
   border-radius: 50%;
+  background: var(--paper);
 }
 
 #mini-canvas {

@@ -237,6 +237,11 @@ test('the small preview is a 96 px card with its outline, tile radius and hard s
   assert.equal(mini['box-shadow'], 'var(--lift)');
   assert.match(css, /--lift: 0 4px 0 var\(--ink\);/);
   assert.equal(rule(css, '.mini-preview.round')['border-radius'], '50%');
+  // Round, its 2 px ink outline goes round the circle, the big preview's edge, on the paper.
+  assert.equal(rule(css, '.mini-preview.round').border, undefined, 'it keeps the outline of .mini-preview');
+  assert.match(css, /--stroke: 2px solid var\(--ink\);/);
+  assert.equal(rule(css, '.mini-preview.round').background, 'var(--paper)');
+  assert.equal(mini.overflow, 'hidden', 'the picture is cut inside the outline, so the outline is never covered');
   assert.equal(rule(css, '.mini-preview.round #mini-canvas')['object-fit'], 'cover');
   assert.equal(rule(css, '#mini-canvas')['object-fit'], 'contain');
   assert.equal(rule(css, '#mini-canvas.pixel-art')['image-rendering'], 'pixelated');

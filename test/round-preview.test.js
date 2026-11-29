@@ -81,3 +81,58 @@ test('the circle CSS draws is the circle in middleSquare', () => {
     assert.ok(Math.abs(y + side / 2 - canvas.height / 2) <= 0.5);
   }
 });
+
+test('with Circle on, the circle has a 2 px ink edge all the way round, on the same circle as the clip', async () => {
+  const css = await readWeb('builder.css');
+  // The stage holds the ring, so the ring has the canvas's box and settles with the picture.
+  assert.equal(rule(css, '.stage').position, 'relative');
+  assert.equal(rule(css, '.stage').overflow, 'hidden');
+  const ring = rule(css, '.stage::after');
+  assert.equal(ring.content, "''");
+  assert.equal(ring.position, 'absolute');
+  assert.equal(ring.inset, '0');
+  assert.equal(ring['pointer-events'], 'none');
+  // closest-side at the centre is the circle clip-path cuts, so the edge sits on the cut for a canvas of any shape.
+  // Transparent inside the ring and outside it, so the picture and the paper show, and ink in a 2 px band.
+  assert.equal(
+    ring.background.replace(/\s+/g, ' '),
+    'radial-gradient( circle closest-side at 50% 50%, transparent calc(100% - 2.5px), var(--ink) calc(100% - 2px), var(--ink) calc(100% - 0.5px), transparent 100% )',
+  );
+  assert.match(css, /--ink: #232e41;/);
+  assert.match(css, /--stroke: 2px solid var\(--ink\);/, 'the width of the page outline');
+  // Off when square, on when round.
+  assert.equal(ring.opacity, '0');
+  assert.equal(rule(css, '.stage-card.round .stage::after').opacity, '1');
+});
+
+test('with Circle on, the room round the circle is the paper token the page background uses', async () => {
+  const css = await readWeb('builder.css');
+  assert.equal(rule(css, 'body').background, 'var(--paper)');
+  assert.equal(rule(css, '.stage-card.round').background, 'var(--paper)');
+  // The stage has no ground of its own, so the part the circle cuts away shows the card's paper.
+  assert.equal(rule(css, '.stage').background, undefined);
+  // Square, the card stays white with its dark edge and hard shadow, and round keeps both.
+  const card = rulesFor(css, '.stage-card').find((found) => found.border);
+  assert.equal(card.background, 'var(--card)');
+  assert.equal(card.border, 'var(--stroke)');
+  assert.equal(card['box-shadow'], '0 6px 0 var(--ink)');
+  assert.equal(rule(css, '.stage-card.round').border, undefined);
+  assert.equal(rule(css, '.stage-card.round')['box-shadow'], undefined);
+});
+
+test('the downloaded picture does not depend on Circle', async () => {
+  const js = await readWeb('builder.js');
+  // The switch is read in one place: the toggle of the two round classes.
+  assert.equal(js.match(/circleEl/g).length, 4, 'the query and the three uses in the toggle');
+  // Download saves the preview canvas's pixels at full size, or a canvas made from the finished picture.
+  // The circle and its edge are CSS on that canvas and its box, and CSS leaves a canvas's pixels alone.
+  const save = js.slice(js.indexOf('function canvasToSave('), js.indexOf('function download('));
+  const download = js.slice(js.indexOf('function download('));
+  const both = save + download.slice(0, download.indexOf('\n}\n'));
+  assert.match(both, /canvasToSave\(plan\)\.toBlob\(/);
+  assert.doesNotMatch(both, /circle|round|clip/i);
+  // The page draws no circle or ring into a canvas.
+  assert.doesNotMatch(js, /\.(arc|ellipse|clip)\(/);
+  const plan = await readFile(new URL('../src/download.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(plan, /circle|clip/i);
+});
