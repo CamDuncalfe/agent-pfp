@@ -289,28 +289,32 @@ h1 {
 /*
  * The width the preview's column needs: the card at its limit (.stage-card
  * below), and never less than the 376 px Randomize and Download image need
- * on one row, plus the swatch column and its gap (.stage-row), which the
- * buttons are moved past. A style with no swatches keeps the same column.
+ * on one row and 12 px for the column's own thin scrollbar, plus the swatch
+ * column and its gap (.stage-row), which the buttons are moved past. In a
+ * short window the column scrolls (.stage-column below), and a scrollbar
+ * that takes room, as on Windows, takes it from the buttons' row. A style
+ * with no swatches keeps the same column.
  * It is worked out on .layout, so it takes the swatch width set there.
  * Under 900 px the one-column rule below sets the tracks instead.
  */
 .layout {
-  --stage-width: calc(max(376px, 100vh - 400px) + var(--swatch) + 28px);
+  --stage-width: calc(max(376px + 12px, 100vh - 400px) + var(--swatch) + 28px);
 }
 
 /*
  * A scrollbar that takes room, as on Windows, makes the page narrower than
  * the window the media queries go by. So from 900 px main is a container
  * (page), and the swatch rule below goes by the width the two columns
- * share. And the side padding gives up width on a page under 900 px, down
- * to 16 px, so the columns keep the 836 px they need at least: the 366 px
- * panel, the 40 px gap, the 376 px buttons and 26 px swatches with their
- * 28 px. A page 900 px wide or more keeps its 32 px. The percentage is of
- * the body's width, for the top bar and for main.
+ * share. And the side padding gives up width on a page under 912 px, down
+ * to 16 px, so the columns keep the 848 px they need at least: the 366 px
+ * panel, the 40 px gap, the 376 px buttons with the column's 12 px
+ * scrollbar, and 26 px swatches with their 28 px. A page 912 px wide or
+ * more keeps its 32 px. The percentage is of the body's width, for the top
+ * bar and for main.
  */
 @media (min-width: 900px) {
   :root {
-    --page-pad: clamp(16px, (100% - 836px) / 2, 32px);
+    --page-pad: clamp(16px, (100% - 848px) / 2, 32px);
   }
 
   main {
@@ -386,13 +390,14 @@ h1 {
 }
 
 /*
- * When the two columns share less than 844 px, on a page under 908 px with
+ * When the two columns share less than 856 px, on a page under 920 px with
  * no scrollbar, the panel's 366 px leave the preview's column less than
- * 376 px for the buttons beside 34 px swatches (--stage-width), so the
- * swatches are the short window's size there too, at any height.
+ * 388 px for the buttons and the column's scrollbar beside 34 px swatches
+ * (--stage-width), so the swatches are the short window's size there too,
+ * at any height.
  */
 @media (min-width: 900px) {
-  @container page (max-width: 843px) {
+  @container page (max-width: 855px) {
     .layout {
       --swatch: 26px;
       --swatch-gap: 5px;
