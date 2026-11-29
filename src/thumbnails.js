@@ -32,7 +32,7 @@ export const THUMBNAIL_MAX_SIDE = THUMBNAIL_WIDTH * 2;
 /** A pixel counts as drawn when its alpha is at least this, the render check's default. */
 export const DRAWN_ALPHA = 16;
 
-/** The room left around a layer's drawn pixels, as a share of the square's side. */
+/** The room left on each side of a layer's drawn pixels, as a share of the layer's side. */
 const PADDING = 0.1;
 
 /** The value of the None tile's radio button. An option id is never empty. */
@@ -156,10 +156,11 @@ export const MAX_SHARE = 0.6;
 
 /**
  * A layer that touches an edge of the canvas, like a torso cut off at the
- * bottom, gets a square this many times as deep as the layer, so its tile
- * shows the layer and not the face above it.
+ * bottom, gets a square this many times as deep as the layer: the layer and
+ * the room each tile leaves around its layer, PADDING of its depth on each
+ * side. So its tile shows the layer and not the face above it.
  */
-export const EDGE_DEPTHS = 1.5;
+export const EDGE_DEPTHS = 1 + 2 * PADDING;
 
 /**
  * How deep a layer reaches in from the edges of the canvas it touches: its
