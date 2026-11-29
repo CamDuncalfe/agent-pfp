@@ -201,9 +201,14 @@ test('compositeLayers draws the picture once and nothing else stacks layers', as
 
 test('the type comes from one Adobe Fonts kit, and the page loads nothing else from another origin', async () => {
   const html = await read('index.html');
-  // The one link to another origin is the kit's stylesheet, before the page's own.
-  const external = [...html.matchAll(/(?:href|src)="(https?:[^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(external, ['https://use.typekit.net/dll3tpt.css']);
+  // The one request to another origin is the kit's stylesheet, before the page's own. The footer's two links
+  // to GitHub are <a> elements a visitor follows, and the page loads nothing from them.
+  const external = [...html.matchAll(/<(\w+)\b[^>]*\b(?:href|src)="(https?:[^"]+)"/g)].map(([, tag, url]) => [tag, url]);
+  assert.deepEqual(external.filter(([tag]) => tag !== 'a').map(([, url]) => url), ['https://use.typekit.net/dll3tpt.css']);
+  const { REPO_URL, FACTORY_LOG_URL } = await import('../src/brand.js');
+  assert.deepEqual(external.filter(([tag]) => tag === 'a').map(([, url]) => url), [REPO_URL, FACTORY_LOG_URL]);
+  assert.doesNotMatch(html, /<(?:link|script|img|iframe|source|video|audio)\b[^>]*github\.com/);
+  assert.doesNotMatch(html, /\brel="(?:preload|prefetch|preconnect|dns-prefetch|prerender)"/);
   assert.ok(html.indexOf('use.typekit.net') < html.indexOf('href="builder.css"'), 'the kit comes first');
   // The stylesheet loads no font file of its own, and its only images are inline.
   const css = plain(await read('builder.css'));
@@ -750,4 +755,130 @@ test('Reset hands the focus to Randomize when it turns itself off, and the decis
   assert.match(reset, /const resetHadFocus = document\.activeElement === resetEl;[\s\S]*current\.render\(\{ settle: true \}\);\n\s*const target = focusAfterReset\(\{ resetHadFocus, resetDisabled: resetEl\.disabled, randomizeDisabled: randomizeEl\.disabled \}\);\n\s*if \(target === 'randomize'\) randomizeEl\.focus\(\);/);
   // render turns Reset off in its first step, before it waits for a layer.
   assert.match(js, /const selection = readSelection\(manifest\);\n\s*showPicks\(manifest, selection\);\n\s*updateButtons\(\);\n\s*showPicksInAddress\(manifest, selection\);\n\s*const layers = resolveSelection\(manifest, selection\);\n\s*const rasters = await/);
+});
+
+/** The page's footer element, its markup and where it starts and ends in the page. */
+function footer(html) {
+  const match = /<footer class="foot">\s*([\s\S]*?)\s*<\/footer>/.exec(html);
+  assert.ok(match, 'the page has a footer with the class foot');
+  return { inner: match[1], start: match.index, end: match.index + match[0].length };
+}
+
+test('the foot of the page holds one paragraph with the words and the two links from src/brand.js', async () => {
+  const { FACTORY_LOG_URL, FOOTER, REPO_URL, footerParagraph } = await import('../src/brand.js');
+  const html = await read('index.html');
+  assert.equal(html.match(/<footer\b/g).length, 1, 'one footer');
+  const { inner } = footer(html);
+  // Word for word what src/brand.js writes, and nothing else in the footer.
+  assert.equal(inner, footerParagraph(), "paste footerParagraph() from src/brand.js into the footer of web/index.html");
+  assert.equal(inner.match(/<p>/g).length, 1, 'one paragraph');
+
+  // The words, with the curly apostrophe in "I’m".
+  const words = FOOTER.map((part) => (typeof part === 'string' ? part : part.text)).join('');
+  assert.equal(
+    words,
+    'I’m building this during the Qodo Software Factory Hackathon. Coding agents write the code and Qodo reviews each pull request before I merge it. You can read the code and the factory log on GitHub.',
+  );
+  assert.equal(inner.replace(/<[^>]+>/g, ''), words);
+  assert.ok(!words.includes("'"), 'no straight apostrophe');
+
+  // "the code" goes to the repository and "the factory log" to the log, both on GitHub.
+  assert.equal(REPO_URL, 'https://github.com/CamDuncalfe/agent-pfp');
+  assert.equal(FACTORY_LOG_URL, 'https://github.com/CamDuncalfe/agent-pfp/blob/main/docs/factory-log.md');
+  const links = [...inner.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, text]) => [text, href]);
+  assert.deepEqual(links, [
+    ['the code', REPO_URL],
+    ['the factory log', FACTORY_LOG_URL],
+  ]);
+  // Plain links in the page's own tab: no target, no script and no other attribute.
+  assert.equal(inner.match(/<a\b/g).length, 2);
+  assert.doesNotMatch(inner, /\b(?:target|rel|onclick|style|class|id)=/);
+});
+
+test('the test of the footer fails when web/index.html differs from src/brand.js', async () => {
+  const { footerParagraph } = await import('../src/brand.js');
+  const html = await read('index.html');
+  const { inner } = footer(html);
+  const changed = [
+    inner.replace('the factory log', 'the log'),
+    inner.replace('I’m', "I'm"),
+    inner.replace('https://github.com/CamDuncalfe/agent-pfp"', 'https://github.com/CamDuncalfe/agent-pfp/"'),
+    inner.replace('/blob/main/docs/factory-log.md', '/blob/main/docs/factory.md'),
+  ];
+  for (const text of changed) {
+    assert.notEqual(text, inner, 'the change is made');
+    assert.notEqual(text, footerParagraph());
+  }
+});
+
+test('the footer is the last thing on the page, after the whole builder and outside main', async () => {
+  const html = await read('index.html');
+  const { start, end } = footer(html);
+  // After main, so the preview's sticky column, which lives in the form in main, stops before it.
+  assert.ok(start > html.indexOf('</main>'), 'after main');
+  assert.ok(html.indexOf('</form>') < html.indexOf('</main>'));
+  // After it come only the small preview's bar, fixed at the top of the screen, and the script.
+  const after = html.slice(end).replace(/<!--[\s\S]*?-->/g, '');
+  const tags = [...after.matchAll(/<([a-z]+)\b/g)].map((match) => match[1]);
+  assert.deepEqual([...new Set(tags)].filter((tag) => !['p', 'button', 'canvas'].includes(tag)), ['div', 'script']);
+  assert.match(after, /^\s*<div id="mini-bar" class="mini-bar" inert>/);
+  const css = plain(await read('builder.css'));
+  assert.match(css, /\.mini-bar \{[^}]*position: fixed;/);
+});
+
+test('the footer is a small muted line on the page\'s left edge, 40 px under the builder and 40 px above the end', async () => {
+  const css = plain(await read('builder.css'));
+  const foot = Object.fromEntries(declarations(css, '.foot'));
+  const p = Object.fromEntries(declarations(css, '.foot p'));
+  const a = Object.fromEntries(declarations(css, '.foot a'));
+
+  // As wide as main and centred like it, with the page's side padding, so its left edge is main's.
+  const main = /\nmain \{([^}]*)\}/.exec(css)[1];
+  assert.match(main, /max-width: 1280px;/);
+  assert.match(main, /margin: 0 auto;/);
+  assert.equal(foot['max-width'], '1280px');
+  assert.equal(foot.margin, '0 auto');
+  assert.equal(foot.padding, '0 var(--page-pad) 40px');
+  // 40 px between the builder and the line: main's padding at its foot, on a wide page and on a phone. 40 px under it.
+  assert.match(main, /padding: 8px var\(--page-pad\) 40px;/);
+  const phone = /@media \(max-width: 560px\)\s*\{([\s\S]*?)\n\}/.exec(css)[1];
+  assert.match(phone, /main \{\s*padding: 4px var\(--page-pad\) 40px;/);
+  assert.doesNotMatch(phone, /\.foot/, 'the same on a phone, with the phone\'s --page-pad');
+  // Not sticky or fixed: it stays at the foot and doesn't scroll with the preview's column.
+  assert.equal(foot.position, undefined);
+  assert.equal(p.position, undefined);
+
+  // The body face at --t-small in the muted colour, on the left, not centred.
+  assert.equal(p['font-family'], undefined, 'the face comes from body');
+  assert.equal(p['font-size'], 'var(--t-small)');
+  assert.equal(p.color, 'var(--muted)');
+  assert.equal(p['text-align'], 'left');
+  assert.equal(p.margin, undefined, 'no auto margin to centre it');
+  // 68 characters at most to a line, and a balanced wrap, so no word sits alone on the last line.
+  assert.equal(p['max-width'], '68ch');
+  assert.equal(p['text-wrap'], 'balance');
+
+  // The links in ink, underlined, in a weight the font kit holds.
+  assert.equal(a.color, 'var(--ink)');
+  assert.equal(a['text-decoration'], 'underline');
+  assert.equal(a['font-weight'], '500');
+  // The page's focus ring: no rule takes the outline from a link.
+  assert.match(css, /(?:^|\n|\})\s*:focus-visible \{\s*outline: 3px solid var\(--ink\);\s*outline-offset: 3px;\s*\}/);
+  for (const rule of rules(css)) {
+    if (rule.selectors.some((selector) => /\.foot|(?:^|\s)a\b/.test(selector))) assert.doesNotMatch(rule.body, /outline/, rule.selectors.join(', '));
+  }
+});
+
+test('on a page under 900 px a footer link that gets the keyboard focus under the bar scrolls clear of it', async () => {
+  const { scrollClearOfBar, BELOW_BAR } = await import('../src/mini-preview.js');
+  const js = await read('builder.js');
+  // The page listens for the focus on the whole document, so the footer's links are covered like each other control.
+  assert.match(js, /document\.addEventListener\('focusin', keepFocusClearOfBar\);/);
+  // It leaves out only the preview's section and the bar, and the footer is in neither.
+  assert.match(js, /if \(!\(target instanceof Element\) \|\| target === stageColumnEl \|\| miniBarEl\.contains\(target\)\) return;/);
+  const html = await read('index.html');
+  const { start } = footer(html);
+  assert.ok(start < html.indexOf('id="mini-bar"') && start > html.indexOf('</section>\n      </form>'));
+  // A link under the 124 px bar moves down to 12 px under it.
+  assert.equal(scrollClearOfBar({ top: 60 }, { shown: true, bottom: 124 }), 60 - 124 - BELOW_BAR);
 });

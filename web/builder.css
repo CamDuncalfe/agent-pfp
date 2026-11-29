@@ -145,7 +145,39 @@ input {
 main {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 8px var(--page-pad) 64px;
+  padding: 8px var(--page-pad) 40px;
+}
+
+/*
+ * One quiet line at the foot of the page, after the whole builder and
+ * outside main, so it doesn't move with the preview's column. It lines up
+ * with main's left edge, with 40 px of paper above it and 40 px under it.
+ */
+.foot {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 var(--page-pad) 40px;
+}
+
+.foot p {
+  max-width: 68ch;
+  color: var(--muted);
+  font-size: var(--t-small);
+  line-height: 1.5;
+  text-align: left;
+  text-wrap: balance;
+}
+
+.foot a {
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.foot a:hover {
+  text-decoration-thickness: 2px;
 }
 
 .intro {
@@ -259,10 +291,41 @@ h1 {
  * below), and never less than the 376 px Randomize and Download image need
  * on one row, plus the swatch column and its gap (.stage-row), which the
  * buttons are moved past. A style with no swatches keeps the same column.
+ * It is worked out on .layout, so it takes the swatch width set there.
  * Under 900 px the one-column rule below sets the tracks instead.
  */
-:root {
+.layout {
   --stage-width: calc(max(376px, 100vh - 400px) + var(--swatch) + 28px);
+}
+
+/*
+ * A scrollbar that takes room, as on Windows, makes the page narrower than
+ * the window the media queries go by. So from 900 px main is a container
+ * (page), and the swatch rule below goes by the width the two columns
+ * share. And the side padding gives up width on a page under 900 px, down
+ * to 16 px, so the columns keep the 836 px they need at least: the 366 px
+ * panel, the 40 px gap, the 376 px buttons and 26 px swatches with their
+ * 28 px. A page 900 px wide or more keeps its 32 px. The percentage is of
+ * the body's width, for the top bar and for main.
+ */
+@media (min-width: 900px) {
+  :root {
+    --page-pad: clamp(16px, (100% - 836px) / 2, 32px);
+  }
+
+  main {
+    container: page / inline-size;
+  }
+}
+
+/*
+ * In a window 1280 px wide or more the column is 600 px, as it was before,
+ * also when a scrollbar takes room from the page and leaves it under 1280.
+ */
+@media (min-width: 1280px) {
+  .layout {
+    grid-template-columns: minmax(0, 600px) minmax(0, 1fr);
+  }
 }
 
 /*
@@ -351,14 +414,17 @@ h1 {
 }
 
 /*
- * Under 908 px wide the panel's 366 px leave the preview's column less
- * than 376 px for the buttons beside 34 px swatches (--stage-width), so
- * the swatches are the short window's size there too, at any height.
+ * When the two columns share less than 844 px, on a page under 908 px with
+ * no scrollbar, the panel's 366 px leave the preview's column less than
+ * 376 px for the buttons beside 34 px swatches (--stage-width), so the
+ * swatches are the short window's size there too, at any height.
  */
-@media (min-width: 900px) and (max-width: 907px) {
-  :root {
-    --swatch: 26px;
-    --swatch-gap: 5px;
+@media (min-width: 900px) {
+  @container page (max-width: 843px) {
+    .layout {
+      --swatch: 26px;
+      --swatch-gap: 5px;
+    }
   }
 }
 
@@ -459,6 +525,7 @@ label.swatch:has(input:focus-visible) {
   border-radius: var(--r-card);
   background: var(--card);
   box-shadow: 0 6px 0 var(--ink);
+  transition: background-color 0.38s var(--ease-out);
 }
 
 .stage {
@@ -491,6 +558,41 @@ label.swatch:has(input:focus-visible) {
  */
 .stage-card.round #preview {
   clip-path: circle(closest-side at 50% 50%);
+}
+
+/*
+ * Round, the card is the page's paper around the circle, and the circle
+ * has a 2 px ink edge, the width of --stroke, so its outline holds on a
+ * white picture too. The edge is a ring drawn over the picture on the same
+ * circle, closest-side at the centre, so it fits a canvas of any shape.
+ * It is the page's, not the picture's: Download saves the picture as it is.
+ */
+.stage-card.round {
+  background: var(--paper);
+}
+
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    transparent calc(100% - 2.5px),
+    var(--ink) calc(100% - 2px),
+    var(--ink) calc(100% - 0.5px),
+    transparent 100%
+  );
+  /*
+   * No fade: #preview's clip goes from inset() to circle(), two shapes that
+   * don't interpolate, so the clip changes at once. The ring changes with
+   * it, so it is never on a square picture or missing from a round one.
+   */
+  opacity: 0;
+}
+
+.stage-card.round .stage::after {
+  opacity: 1;
 }
 
 .circle-switch {
@@ -1205,7 +1307,7 @@ label.tile:not(.swatch):has(input:focus-visible) {
   }
 
   main {
-    padding: 4px var(--page-pad) 48px;
+    padding: 4px var(--page-pad) 40px;
   }
 
   .intro {
@@ -1354,8 +1456,10 @@ label.tile:not(.swatch):has(input:focus-visible) {
   }
 }
 
+/* Round, its outline is the circle's ink edge, like the big preview's, on the bar's paper. */
 .mini-preview.round {
   border-radius: 50%;
+  background: var(--paper);
 }
 
 #mini-canvas {

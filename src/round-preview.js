@@ -2,7 +2,8 @@
  * The middle square of a canvas: the part GitHub shows as a profile
  * picture, rounded, when a picture isn't square. The preview's Circle
  * switch shows the circle inside this square: web/builder.css clips the
- * preview with `circle(closest-side)`, which is the same circle. The
+ * preview with `circle(closest-side)`, which is the same circle, and draws
+ * an ink edge on it with a ring on the page's paper. The
  * thumbnail of a layer that covers the whole canvas is this square too.
  *
  * Nothing is drawn or scaled here (AGENTS.md rules 1 and 3).
