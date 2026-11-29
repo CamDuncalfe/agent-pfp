@@ -259,10 +259,41 @@ h1 {
  * below), and never less than the 376 px Randomize and Download image need
  * on one row, plus the swatch column and its gap (.stage-row), which the
  * buttons are moved past. A style with no swatches keeps the same column.
+ * It is worked out on .layout, so it takes the swatch width set there.
  * Under 900 px the one-column rule below sets the tracks instead.
  */
-:root {
+.layout {
   --stage-width: calc(max(376px, 100vh - 400px) + var(--swatch) + 28px);
+}
+
+/*
+ * A scrollbar that takes room, as on Windows, makes the page narrower than
+ * the window the media queries go by. So from 900 px main is a container
+ * (page), and the swatch rule below goes by the width the two columns
+ * share. And the side padding gives up width on a page under 900 px, down
+ * to 16 px, so the columns keep the 836 px they need at least: the 366 px
+ * panel, the 40 px gap, the 376 px buttons and 26 px swatches with their
+ * 28 px. A page 900 px wide or more keeps its 32 px. The percentage is of
+ * the body's width, for the top bar and for main.
+ */
+@media (min-width: 900px) {
+  :root {
+    --page-pad: clamp(16px, (100% - 836px) / 2, 32px);
+  }
+
+  main {
+    container: page / inline-size;
+  }
+}
+
+/*
+ * In a window 1280 px wide or more the column is 600 px, as it was before,
+ * also when a scrollbar takes room from the page and leaves it under 1280.
+ */
+@media (min-width: 1280px) {
+  .layout {
+    grid-template-columns: minmax(0, 600px) minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 899px) {
@@ -323,14 +354,17 @@ h1 {
 }
 
 /*
- * Under 908 px wide the panel's 366 px leave the preview's column less
- * than 376 px for the buttons beside 34 px swatches (--stage-width), so
- * the swatches are the short window's size there too, at any height.
+ * When the two columns share less than 844 px, on a page under 908 px with
+ * no scrollbar, the panel's 366 px leave the preview's column less than
+ * 376 px for the buttons beside 34 px swatches (--stage-width), so the
+ * swatches are the short window's size there too, at any height.
  */
-@media (min-width: 900px) and (max-width: 907px) {
-  :root {
-    --swatch: 26px;
-    --swatch-gap: 5px;
+@media (min-width: 900px) {
+  @container page (max-width: 843px) {
+    .layout {
+      --swatch: 26px;
+      --swatch-gap: 5px;
+    }
   }
 }
 

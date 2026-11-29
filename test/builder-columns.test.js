@@ -21,16 +21,26 @@ function numbers(pattern) {
 const [columnMax, panelMinRoom, panelMaxRoom] = numbers(
   /\.layout \{[^}]*grid-template-columns: minmax\(0, min\((\d+)px, 100% - (\d+)px, max\(var\(--stage-width\), 100% - (\d+)px\)\)\) minmax\(0, 1fr\);/,
 );
-const [layoutGap] = numbers(/\.layout \{[^}]*gap: (\d+)px;/);
+const [wideFrom, wideColumn] = numbers(
+  /@media \(min-width: (\d+)px\)\s*\{\s*\.layout\s*\{\s*grid-template-columns: minmax\(0, (\d+)px\) minmax\(0, 1fr\);\s*\}\s*\}/,
+);
+const [layoutGap] =numbers(/\.layout \{[^}]*gap: (\d+)px;/);
 const [buttonRow, stageOffset, swatchRoom] = numbers(
-  /:root \{\s*--stage-width: calc\(max\((\d+)px, 100vh - (\d+)px\) \+ var\(--swatch\) \+ (\d+)px\);\s*\}/,
+  /\.layout \{\s*--stage-width: calc\(max\((\d+)px, 100vh - (\d+)px\) \+ var\(--swatch\) \+ (\d+)px\);\s*\}/,
 );
 const [cardMin, cardOffset] = numbers(/@media \(min-width: 900px\)\s*\{\s*\.stage-card\s*\{\s*max-width: max\((\d+)px, calc\(100vh - (\d+)px\)\);/);
 const [swatch] = numbers(/--swatch: (\d+)px;/);
 const [shortHeight, shortSwatch] = numbers(/@media \(min-width: 900px\) and \(max-height: (\d+)px\)\s*\{\s*:root\s*\{\s*--swatch: (\d+)px;/);
-const [narrowWidth, narrowSwatch] = numbers(/@media \(min-width: 900px\) and \(max-width: (\d+)px\)\s*\{\s*:root\s*\{\s*--swatch: (\d+)px;/);
+// The narrow swatches go by the width main holds inside its padding, not by the window.
+const [narrowContent, narrowSwatch] = numbers(
+  /@media \(min-width: 900px\)\s*\{\s*@container page \(max-width: (\d+)px\)\s*\{\s*\.layout\s*\{\s*--swatch: (\d+)px;/,
+);
 const [mainMax] = numbers(/main \{\s*max-width: (\d+)px;/);
 const [pagePad] = numbers(/--page-pad: (\d+)px;/);
+// From 900 px the side padding gives up width on a page narrower than the columns need with it.
+const [padMin, columnsMin, padMax] = numbers(
+  /@media \(min-width: 900px\)\s*\{\s*:root\s*\{\s*--page-pad: clamp\((\d+)px, \(100% - (\d+)px\) \/ 2, (\d+)px\);\s*\}\s*main\s*\{\s*container: page \/ inline-size;\s*\}\s*\}/,
+);
 const [thumbnail] = numbers(/--thumbnail: (\d+)px;/);
 const [tileGap] = numbers(/\.tiles \{[^}]*gap: (\d+)px;/);
 const [traitPad] = numbers(/\.trait \{[^}]*padding: (\d+)px;/);
@@ -39,25 +49,33 @@ const [threeTilesBelow] = numbers(
 );
 const panelBorder = 2;
 
-/** The swatch width from 900 px up, in a window `width` x `height`. */
-const swatchAt = (width, height) => (height <= shortHeight || width <= narrowWidth ? shortSwatch : swatch);
+/** The swatch width from 900 px up, in a window `height` tall with `content` px inside main's padding. */
+const swatchAt = (content, height) => (height <= shortHeight || content <= narrowContent ? shortSwatch : swatch);
 
 /**
- * The boxes of a page 900 px wide or more. `before` works them out with the
- * 600 px column the page had before this change.
+ * The boxes in a window 900 px wide or more. `scrollbar` is the width a
+ * page scrollbar takes from the page, as on Windows; the media queries still
+ * see the whole window. `before` works them out with the 600 px column and
+ * the 32 px padding the page had before this change.
  */
-function layout(width, height, { swatches = true, before = false } = {}) {
-  const content = Math.min(width, mainMax) - 2 * pagePad;
-  const side = swatchAt(width, height);
+function layout(width, height, { swatches = true, before = false, scrollbar = 0 } = {}) {
+  const page = width - scrollbar;
+  const pad = before ? pagePad : Math.min(padMax, Math.max(padMin, (page - columnsMin) / 2));
+  const content = Math.min(page, mainMax) - 2 * pad;
+  const side = swatchAt(content, height);
   const stageWidth = Math.max(buttonRow, height - stageOffset) + side + swatchRoom;
-  const column = before
-    ? Math.min(600, content)
+  // From a 1280 px window the old track holds (wideColumn), whatever the scrollbar takes.
+  const column = before || width >= wideFrom
+    ? Math.min(before ? 600 : wideColumn, content)
     : Math.min(columnMax, content - panelMinRoom, Math.max(stageWidth, content - panelMaxRoom));
   const panel = content - column - layoutGap;
   const beside = swatches ? side + swatchRoom : 0;
   const card = Math.min(Math.max(cardMin, height - cardOffset), column - beside);
-  return { content, column, panel, card, buttons: column - beside, stageWidth, side };
+  return { content, column, panel, card, buttons: column - beside, stageWidth, side, pad };
 }
+
+/** The widths a page scrollbar takes: none (macOS, a phone), a thin one, and Windows' classic 15 and 17 px. */
+const scrollbars = [0, 12, 15, 17];
 
 /** How many tiles a trait tab or the Character tab shows to a row in a panel this wide. */
 function tilesPerRow(panel, { characters = false } = {}) {
@@ -86,14 +104,58 @@ test('the numbers in the column rule come from the panel, the gap and the swatch
   assert.equal(swatchRoom, extra + rowGap);
   assert.match(css, /~ \.actions,\s*\.stage-row:has\(\.swatches:not\(\[hidden\]\)\) ~ \.size-picker,\s*\.stage-row:has\(\.swatches:not\(\[hidden\]\)\) ~ \.status \{\s*margin-left: calc\(var\(--swatch\) \+ 28px\);/);
   assert.equal(swatchRoom, 28);
+  // The least room the columns need: the panel and its gap, the buttons and the small swatches with their room.
+  assert.equal(columnsMin, panelMinRoom + buttonRow + shortSwatch + swatchRoom);
+  // The full-size swatches need 8 px more, so they go under that.
+  assert.equal(narrowContent + 1, panelMinRoom + buttonRow + swatch + swatchRoom);
+  assert.equal(narrowSwatch, shortSwatch);
+  assert.equal(padMax, pagePad);
+  assert.equal(padMin, 16);
+});
+
+test('with no scrollbar the padding is 32 px from 900 px and the small swatches stop at 908 px, as before', () => {
+  for (let width = 900; width <= 2560; width += 1) {
+    assert.equal(layout(width, 1100).pad, pagePad, `${width}`);
+  }
+  assert.equal(layout(907, 1100).side, shortSwatch);
+  assert.equal(layout(908, 1100).side, swatch);
+});
+
+test('a scrollbar that takes room keeps the buttons on one row and the panel at 366 px or more', () => {
+  for (const scrollbar of scrollbars) {
+    for (let width = 900; width <= 1279; width += 1) {
+      for (const height of heights) {
+        const { content, column, panel, buttons } = layout(width, height, { scrollbar });
+        const at = `${width} x ${height}, ${scrollbar} px scrollbar`;
+        assert.equal(column + layoutGap + panel, content, at);
+        assert.ok(panel >= 366, `${at}: panel ${panel}`);
+        assert.ok(buttons >= buttonRow, `${at}: buttons ${buttons}`);
+      }
+    }
+  }
+  // At 900 px with a 15 px scrollbar the page is 885 px: 24.5 px a side, a 430 px column and 376 px for the buttons.
+  const narrow = layout(900, 700, { scrollbar: 15 });
+  assert.deepEqual([narrow.pad, narrow.column, narrow.panel, narrow.buttons, narrow.side], [24.5, 430, 366, 376, shortSwatch]);
+  // From 908 to 922 px the page is under 908 px, so the columns have under 844 px and the swatches stay small.
+  for (let width = 908; width <= 922; width += 1) {
+    const { side, buttons, pad } = layout(width, 1100, { scrollbar: 15 });
+    assert.equal(side, shortSwatch, `${width}`);
+    assert.ok(buttons >= buttonRow, `${width}: buttons ${buttons}`);
+    assert.ok(pad <= pagePad);
+  }
+  // At 923 px the page is 908 px and the swatches are full size again, beside the same buttons.
+  assert.equal(layout(923, 1100, { scrollbar: 15 }).side, swatch);
+  assert.equal(layout(923, 1100, { scrollbar: 15 }).buttons, buttonRow);
 });
 
 test('criterion 1: at 1280 px wide or more the column is 600 px and the panel where it was', () => {
   for (const width of [1280, 1300, 1366, 1440, 1600, 1920, 2560]) {
     for (const height of heights) {
-      const now = layout(width, height);
-      const then = layout(width, height, { before: true });
-      assert.deepEqual([now.column, now.panel, now.card], [then.column, then.panel, then.card], `${width} x ${height}`);
+      for (const scrollbar of scrollbars) {
+        const now = layout(width, height, { scrollbar });
+        const then = layout(width, height, { before: true, scrollbar });
+        assert.deepEqual([now.column, now.panel, now.card], [then.column, then.panel, then.card], `${width} x ${height}, ${scrollbar} px scrollbar`);
+      }
     }
   }
   assert.deepEqual(layout(1280, 720).column, 600);
@@ -101,7 +163,12 @@ test('criterion 1: at 1280 px wide or more the column is 600 px and the panel wh
   assert.deepEqual(layout(1440, 900).panel, 576);
   // The swatches keep their size there.
   assert.equal(layout(1440, 900).side, swatch);
-  assert.ok(narrowWidth < 1280);
+  assert.equal(layout(1280, 900, { scrollbar: 17 }).side, swatch);
+  // The 600 px track holds from a 1280 px window, the window the media query sees.
+  assert.equal(wideFrom, 1280);
+  assert.equal(wideColumn, 600);
+  assert.equal(layout(1280, 720, { scrollbar: 15 }).column, 600);
+  assert.equal(layout(1280, 720, { scrollbar: 15 }).panel, 561);
 });
 
 test('criteria 2 and 3: from 900 to 1279 px the column takes what the preview needs and the panel the rest, 366 to 576 px', () => {
@@ -177,5 +244,6 @@ test('criterion 7: the rules for the page under 900 px are as they were', () => 
   assert.match(phone, /--swatch: 24px;/);
   // The three-a-row rule is the only container query on the tiles, and only from 900 px.
   assert.equal(css.match(/\.tiles:not\(\.characters\)/g).length, 1);
-  assert.ok(narrowWidth >= 900);
+  // The padding only gives up width from 900 px, and a 900 px page without a scrollbar has its 32 px.
+  assert.equal(columnsMin + 2 * pagePad, 900);
 });
