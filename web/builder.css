@@ -238,12 +238,31 @@ h1 {
 /*
  * Two columns on a wide page: the preview with its swatches and buttons,
  * then the trait panel. One column under 900 px.
+ *
+ * From 900 px the preview's column is as wide as the preview with its
+ * swatches needs in the window (--stage-width), and the panel takes the
+ * rest. The column is 600 px at most, and 600 px on a page 1280 px wide
+ * or more, so the panel is 576 px there. Under 1280 px the column hands
+ * its spare width to the panel until the panel is 576 px (100% - 616px),
+ * and gives up width of its own to keep the panel at 366 px or more
+ * (100% - 406px). The 40 px gap is in both.
  */
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 600px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, min(600px, 100% - 406px, max(var(--stage-width), 100% - 616px))) minmax(0, 1fr);
   gap: 40px;
   align-items: start;
+}
+
+/*
+ * The width the preview's column needs: the card at its limit (.stage-card
+ * below), and never less than the 376 px Randomize and Download image need
+ * on one row, plus the swatch column and its gap (.stage-row), which the
+ * buttons are moved past. A style with no swatches keeps the same column.
+ * Under 900 px the one-column rule below sets the tracks instead.
+ */
+:root {
+  --stage-width: calc(max(376px, 100vh - 400px) + var(--swatch) + 28px);
 }
 
 @media (max-width: 899px) {
@@ -297,6 +316,18 @@ h1 {
 }
 
 @media (min-width: 900px) and (max-height: 820px) {
+  :root {
+    --swatch: 26px;
+    --swatch-gap: 5px;
+  }
+}
+
+/*
+ * Under 908 px wide the panel's 366 px leave the preview's column less
+ * than 376 px for the buttons beside 34 px swatches (--stage-width), so
+ * the swatches are the short window's size there too, at any height.
+ */
+@media (min-width: 900px) and (max-width: 907px) {
   :root {
     --swatch: 26px;
     --swatch-gap: 5px;
@@ -998,11 +1029,26 @@ label.lock.compact .lock-text {
   white-space: nowrap;
 }
 
-/* The tiles fill the panel's width, as many to a row as fit at about 96 px. */
+/* The tiles fill the panel's width, as many to a row as fit at 120 px (--thumbnail). */
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(var(--thumbnail), 100%), 1fr));
   gap: 12px;
+}
+
+/*
+ * Three tiles at 120 px, their two 12 px gaps and the trait's 20 px a
+ * side need a panel 424 px wide inside. From 900 px the panel is 366 px
+ * or more, and a trait tab narrower than 424 px shows three to a row, a
+ * little under 120 px each. The Character tab keeps the rule above. On a
+ * phone the panel has four to a row (the phone rule below).
+ */
+@media (min-width: 900px) {
+  @container (max-width: 423px) {
+    .tiles:not(.characters) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
 }
 
 label.tile:not(.swatch),

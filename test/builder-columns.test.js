@@ -1,0 +1,181 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+/**
+ * How the preview's column and the trait panel share a wide page. The page
+ * has no DOM here, so these tests read the numbers out of web/builder.css
+ * and work the layout out the way the browser does: the page's width, the
+ * two tracks of .layout, the card's limit and the tiles of a trait tab.
+ */
+
+const css = (await readFile(new URL('../web/builder.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** The first match of a pattern in the stylesheet, as numbers. */
+function numbers(pattern) {
+  const match = pattern.exec(css);
+  assert.ok(match, `the stylesheet has ${pattern}`);
+  return match.slice(1).map(Number);
+}
+
+const [columnMax, panelMinRoom, panelMaxRoom] = numbers(
+  /\.layout \{[^}]*grid-template-columns: minmax\(0, min\((\d+)px, 100% - (\d+)px, max\(var\(--stage-width\), 100% - (\d+)px\)\)\) minmax\(0, 1fr\);/,
+);
+const [layoutGap] = numbers(/\.layout \{[^}]*gap: (\d+)px;/);
+const [buttonRow, stageOffset, swatchRoom] = numbers(
+  /:root \{\s*--stage-width: calc\(max\((\d+)px, 100vh - (\d+)px\) \+ var\(--swatch\) \+ (\d+)px\);\s*\}/,
+);
+const [cardMin, cardOffset] = numbers(/@media \(min-width: 900px\)\s*\{\s*\.stage-card\s*\{\s*max-width: max\((\d+)px, calc\(100vh - (\d+)px\)\);/);
+const [swatch] = numbers(/--swatch: (\d+)px;/);
+const [shortHeight, shortSwatch] = numbers(/@media \(min-width: 900px\) and \(max-height: (\d+)px\)\s*\{\s*:root\s*\{\s*--swatch: (\d+)px;/);
+const [narrowWidth, narrowSwatch] = numbers(/@media \(min-width: 900px\) and \(max-width: (\d+)px\)\s*\{\s*:root\s*\{\s*--swatch: (\d+)px;/);
+const [mainMax] = numbers(/main \{\s*max-width: (\d+)px;/);
+const [pagePad] = numbers(/--page-pad: (\d+)px;/);
+const [thumbnail] = numbers(/--thumbnail: (\d+)px;/);
+const [tileGap] = numbers(/\.tiles \{[^}]*gap: (\d+)px;/);
+const [traitPad] = numbers(/\.trait \{[^}]*padding: (\d+)px;/);
+const [threeTilesBelow] = numbers(
+  /@media \(min-width: 900px\)\s*\{\s*@container \(max-width: (\d+)px\)\s*\{\s*\.tiles:not\(\.characters\)\s*\{\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);\s*\}\s*\}\s*\}/,
+);
+const panelBorder = 2;
+
+/** The swatch width from 900 px up, in a window `width` x `height`. */
+const swatchAt = (width, height) => (height <= shortHeight || width <= narrowWidth ? shortSwatch : swatch);
+
+/**
+ * The boxes of a page 900 px wide or more. `before` works them out with the
+ * 600 px column the page had before this change.
+ */
+function layout(width, height, { swatches = true, before = false } = {}) {
+  const content = Math.min(width, mainMax) - 2 * pagePad;
+  const side = swatchAt(width, height);
+  const stageWidth = Math.max(buttonRow, height - stageOffset) + side + swatchRoom;
+  const column = before
+    ? Math.min(600, content)
+    : Math.min(columnMax, content - panelMinRoom, Math.max(stageWidth, content - panelMaxRoom));
+  const panel = content - column - layoutGap;
+  const beside = swatches ? side + swatchRoom : 0;
+  const card = Math.min(Math.max(cardMin, height - cardOffset), column - beside);
+  return { content, column, panel, card, buttons: column - beside, stageWidth, side };
+}
+
+/** How many tiles a trait tab or the Character tab shows to a row in a panel this wide. */
+function tilesPerRow(panel, { characters = false } = {}) {
+  const container = panel - 2 * panelBorder;
+  const inside = container - 2 * traitPad;
+  if (!characters && container <= threeTilesBelow) return 3;
+  return Math.floor((inside + tileGap) / (Math.min(thumbnail, inside) + tileGap));
+}
+
+const tileWidth = (panel, perRow) => (panel - 2 * panelBorder - 2 * traitPad - (perRow - 1) * tileGap) / perRow;
+
+const heights = [500, 600, 700, 768, 800, 820, 821, 900, 1000, 1100, 1400];
+
+test('the numbers in the column rule come from the panel, the gap and the swatch column', () => {
+  // The panel is 576 px at 1280 and never narrower than 366 px, each with the 40 px gap.
+  assert.equal(layoutGap, 40);
+  assert.equal(panelMaxRoom, 576 + layoutGap);
+  assert.equal(panelMinRoom, 366 + layoutGap);
+  assert.equal(columnMax, 600);
+  // The column's limit is the card's own limit.
+  assert.equal(stageOffset, cardOffset);
+  assert.ok(buttonRow >= cardMin);
+  // The swatch column and its gap are the room the buttons are moved past.
+  assert.match(css, /\.stage-row \{[^}]*grid-template-columns: calc\(var\(--swatch\) \+ (\d+)px\) minmax\(0, 1fr\);[^}]*gap: (\d+)px;/);
+  const [extra, rowGap] = numbers(/\.stage-row \{[^}]*grid-template-columns: calc\(var\(--swatch\) \+ (\d+)px\) minmax\(0, 1fr\);[^}]*gap: (\d+)px;/);
+  assert.equal(swatchRoom, extra + rowGap);
+  assert.match(css, /~ \.actions,\s*\.stage-row:has\(\.swatches:not\(\[hidden\]\)\) ~ \.size-picker,\s*\.stage-row:has\(\.swatches:not\(\[hidden\]\)\) ~ \.status \{\s*margin-left: calc\(var\(--swatch\) \+ 28px\);/);
+  assert.equal(swatchRoom, 28);
+});
+
+test('criterion 1: at 1280 px wide or more the column is 600 px and the panel where it was', () => {
+  for (const width of [1280, 1300, 1366, 1440, 1600, 1920, 2560]) {
+    for (const height of heights) {
+      const now = layout(width, height);
+      const then = layout(width, height, { before: true });
+      assert.deepEqual([now.column, now.panel, now.card], [then.column, then.panel, then.card], `${width} x ${height}`);
+    }
+  }
+  assert.deepEqual(layout(1280, 720).column, 600);
+  assert.deepEqual(layout(1280, 720).panel, 576);
+  assert.deepEqual(layout(1440, 900).panel, 576);
+  // The swatches keep their size there.
+  assert.equal(layout(1440, 900).side, swatch);
+  assert.ok(narrowWidth < 1280);
+});
+
+test('criteria 2 and 3: from 900 to 1279 px the column takes what the preview needs and the panel the rest, 366 to 576 px', () => {
+  for (let width = 900; width <= 1279; width += 1) {
+    for (const height of heights) {
+      const { content, column, panel, card, buttons, stageWidth } = layout(width, height);
+      const at = `${width} x ${height}`;
+      assert.equal(column + layoutGap + panel, content, `${at}: the two columns fill the page`);
+      assert.ok(panel >= 366, `${at}: panel ${panel}`);
+      assert.ok(panel <= 576, `${at}: panel ${panel}`);
+      // The buttons always have their row.
+      assert.ok(buttons >= buttonRow, `${at}: buttons ${buttons}`);
+      // The column is as wide as the preview needs, unless the panel is at one of its ends or the column at its 600 px.
+      assert.ok(column === stageWidth || panel === 576 || panel === 366 || column === columnMax, `${at}: column ${column}`);
+      assert.ok(column <= columnMax, at);
+      if (column < stageWidth) {
+        // The panel holds its 366 px or the column its 600 px, and the preview fills its column.
+        assert.ok(panel === 366 || column === columnMax, at);
+        assert.equal(card, buttons, `${at}: card ${card}`);
+      }
+      // A style with no swatches keeps the column, and its card is at its limit or the column's width.
+      const plain = layout(width, height, { swatches: false });
+      assert.equal(plain.column, column);
+      assert.equal(plain.card, Math.min(Math.max(cardMin, height - cardOffset), column));
+    }
+  }
+});
+
+test('the boxes match what was measured on the live page', () => {
+  const at = (width, height) => {
+    const { card, panel } = layout(width, height);
+    return { card, panel };
+  };
+  assert.deepEqual(at(1024, 700), { card: 360, panel: 490 });
+  assert.deepEqual(at(900, 700), { card: 360, panel: 366 });
+  assert.deepEqual(at(1100, 800), { card: 400, panel: 542 });
+  assert.deepEqual(at(1024, 1100), { card: 492, panel: 366 });
+  // At 900 x 1100 the swatches are 26 px, so the buttons keep their row beside a 366 px panel.
+  assert.deepEqual(layout(900, 1100).buttons, buttonRow);
+  assert.equal(layout(907, 1100).side, shortSwatch);
+  assert.equal(layout(908, 1100).side, swatch);
+  assert.ok(layout(908, 1100).buttons >= buttonRow);
+});
+
+test('criterion 4: a trait tab shows three tiles a row or more from 900 px, and the Character tab keeps its rule', () => {
+  // Three 120 px tiles, two gaps and the trait's padding fill 424 px inside the panel.
+  assert.equal(threeTilesBelow + 1, 3 * thumbnail + 2 * tileGap + 2 * traitPad);
+  for (let width = 900; width <= 2560; width += 1) {
+    for (const height of [700, 1100]) {
+      const { panel } = layout(width, height);
+      const perRow = tilesPerRow(panel);
+      assert.ok(perRow >= 3, `${width} x ${height}: ${perRow} a row`);
+    }
+  }
+  // 1024 x 700: three a row at about 141 px, so the cat's nine hats are three rows.
+  assert.equal(tilesPerRow(490), 3);
+  assert.equal(Math.round(tileWidth(490, 3)), 141);
+  assert.equal(Math.ceil(9 / tilesPerRow(490)), 3);
+  // 900 px: three a row at about 100 px.
+  assert.equal(tilesPerRow(366), 3);
+  assert.equal(Math.round(tileWidth(366, 3)), 99);
+  // The Character tab goes by the wide rule in the same panel.
+  assert.equal(tilesPerRow(366, { characters: true }), 2);
+  assert.match(css, /\.tiles \{\s*display: grid;\s*grid-template-columns: repeat\(auto-fill, minmax\(min\(var\(--thumbnail\), 100%\), 1fr\)\);/);
+  assert.match(css, /\.tiles\.characters > \* \{\s*max-width: var\(--character-tile\);/);
+});
+
+test('criterion 7: the rules for the page under 900 px are as they were', () => {
+  // The new rules all sit in a min-width: 900px query, or are overridden by the one-column rule.
+  assert.match(css, /@media \(max-width: 899px\)\s*\{\s*\.layout\s*\{\s*grid-template-columns: minmax\(0, 1fr\);\s*gap: 28px;\s*\}\s*\}/);
+  const phone = /@media \(max-width: 560px\)\s*\{([\s\S]*?)\n\}/.exec(css)[1];
+  assert.match(phone, /\.tiles \{\s*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);\s*gap: 8px;/);
+  assert.match(phone, /--swatch: 24px;/);
+  // The three-a-row rule is the only container query on the tiles, and only from 900 px.
+  assert.equal(css.match(/\.tiles:not\(\.characters\)/g).length, 1);
+  assert.ok(narrowWidth >= 900);
+});
