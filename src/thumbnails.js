@@ -2,7 +2,9 @@
  * The thumbnails the builder page shows for each trait group. A thumbnail
  * is the current picture with that one option swapped in, zoomed in on a
  * square around the part of the canvas the option's layer draws in
- * (thumbnailSquare). The layers of
+ * (thumbnailSquare). The None tile, and a tile whose layer is much smaller
+ * than the rest of its group's in a group with no None tile, are framed
+ * around the part each of the group's layers draws in (tileArea). The layers of
  * each group whose `over` list names the tile's group are left out, so a
  * hat or glasses never hide the eyes on an Eyes tile. A layer that
  * covers the whole canvas, like a flat background colour, would be hidden
@@ -325,6 +327,49 @@ export function thumbnailSources(manifest, selection, group) {
 }
 
 /**
+ * How small a layer is next to the box of its whole group before its tile
+ * is framed by that box. In a group with no None tile, an option whose
+ * layer box is under this share of the group's box in both width and
+ * height is framed by the group's box, as a None tile is. So a small layer,
+ * like a No hat layer that holds only the top of the head, shows the head
+ * as the hat tiles do instead of a few pixels zoomed in.
+ */
+export const SMALL_LAYER_SHARE = 0.4;
+
+/**
+ * Whether a group's grid has a None tile: it does when the group is
+ * optional and has more than one choice (traitTiles).
+ * @param {Group} group
+ */
+function hasNoneTile(group) {
+  return traitTiles(group).some((tile) => tile.choice === null);
+}
+
+/**
+ * The rectangle a tile's square is framed around. The None tile gets the
+ * group's box, the smallest rectangle around the drawn pixels of each of
+ * the group's options. So does an option in a group with no None tile when
+ * its layer box is under SMALL_LAYER_SHARE of the group's box in both width
+ * and height. Any other option gets the box of its own layer's drawn
+ * pixels, and null when its layer draws nothing.
+ * @param {Group} group the tile's group
+ * @param {string | null} choice the tile's option id, or null for None
+ * @param {(src: string) => Rect | null} boundsOf layerBounds of a layer
+ * @returns {Rect | null}
+ */
+export function tileArea(group, choice, boundsOf) {
+  const groupBox = () => unionBounds(group.options.map((option) => boundsOf(option.src)));
+  if (choice === null) return groupBox();
+  const option = group.options.find((candidate) => candidate.id === choice);
+  if (!option) throw new Error(`group "${group.id}" has no option "${choice}"`);
+  const own = boundsOf(option.src);
+  if (own === null || hasNoneTile(group)) return own;
+  const box = groupBox();
+  const small = own.width < box.width * SMALL_LAYER_SHARE && own.height < box.height * SMALL_LAYER_SHARE;
+  return small ? box : own;
+}
+
+/**
  * Draw one tile's thumbnail.
  *
  * An option whose layer covers the whole canvas shows that layer on its
@@ -332,6 +377,8 @@ export function thumbnailSources(manifest, selection, group) {
  * other option is drawn on the current picture and cut to a square around
  * its layer's drawn pixels. The None tile shows the picture without the
  * group, cut to a square around the drawn pixels of each of its options.
+ * In a group with no None tile, an option whose layer is much smaller than
+ * the group's (SMALL_LAYER_SHARE) is cut to that same square (tileArea).
  * Both leave out the groups drawn over the tile's group (thumbnailLayers).
  *
  * @param {object} args
@@ -358,9 +405,5 @@ export function drawThumbnail({ manifest, selection, group, choice, pixelsOf, bo
     canvas.height,
     layers.map(({ option }) => pixelsOf(option.src)),
   );
-  const area =
-    choice === null
-      ? unionBounds(group.options.map((option) => bounds(option.src)))
-      : bounds(group.options.find((option) => option.id === choice).src);
-  return thumbnailPicture(picture, thumbnailSquare(area, canvas));
+  return thumbnailPicture(picture, thumbnailSquare(tileArea(group, choice, bounds), canvas));
 }
