@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { REDIRECT_PAGE, buildSite } from '../bin/build-site.js';
-import { NAME, SITE_URL, pageTitle } from '../src/brand.js';
+import { FACTORY_LOG_URL, NAME, REPO_URL, SITE_URL, pageTitle } from '../src/brand.js';
 import { resolveLayerUrl } from '../src/manifest.js';
 import { CARD_URL } from '../src/share.js';
 import { resolveManifestUrl } from '../src/styles.js';
@@ -329,14 +329,16 @@ test('index.html sends the visitor to web/ with a relative link and shows a plai
  *   (web/index.html), on the builder page only;
  * - the site's address in `og:url` and the card's address in `og:image`,
  *   on both pages, because a pasted link's preview needs full addresses
- *   (src/brand.js and src/share.js).
+ *   (src/brand.js and src/share.js);
+ * - the repository and the factory log on GitHub, the two links in the
+ *   builder page's footer (src/brand.js), on the builder page only.
  * Any other absolute address in an `href`, a `src` or a `content`
  * attribute, a second kit included, fails the test below.
  */
 const ADOBE_FONTS_KIT = 'https://use.typekit.net/dll3tpt.css';
 const ALLOWED_ABSOLUTE = {
   'index.html': [SITE_URL, CARD_URL],
-  'web/index.html': [SITE_URL, CARD_URL, ADOBE_FONTS_KIT],
+  'web/index.html': [SITE_URL, CARD_URL, ADOBE_FONTS_KIT, REPO_URL, FACTORY_LOG_URL],
 };
 
 /**

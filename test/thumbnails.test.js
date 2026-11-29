@@ -208,21 +208,121 @@ test('the square is never smaller than the layer shorter side with room around i
   assert.equal(thumbnailSquare({ x: 0, y: 0, width: 120, height: 40 }, { width: 120, height: 40 }).side, 40);
 });
 
-test('a layer on an edge of the canvas, like a torso, gets a square EDGE_DEPTHS times as deep, on that edge', () => {
-  assert.equal(EDGE_DEPTHS, 1.5);
+test('a layer on an edge of the canvas, like a torso, gets a square as deep as the layer with a tenth of room on each side, on that edge', () => {
+  // The layer's depth and the room each tile leaves around its layer, a tenth of it on each side.
+  assert.equal(EDGE_DEPTHS, 1.2);
   const canvas = { width: 1024, height: 1024 };
-  // The alien's white tee: 606 x 265 at the bottom edge. 1.5 x 265 is 398, so the tile is the torso and the chin.
+  // The alien's white tee: 606 x 265 at the bottom edge. 1.2 x 265 is 318, and the floor of the
+  // shorter side with its room, 265 + 2 x 27, makes it 319: the torso and not the chin.
   const tee = { x: 165, y: 759, width: 606, height: 265 };
   assert.equal(edgeDepth(tee, canvas), 265);
-  assert.deepEqual(thumbnailSquare(tee, canvas), { x: 269, y: 626, side: 398 });
+  assert.deepEqual(thumbnailSquare(tee, canvas), { x: 309, y: 705, side: 319 });
   // The square sits on the bottom edge and keeps the torso inside it.
   const square = thumbnailSquare(tee, canvas);
   assert.equal(square.y + square.side, canvas.height);
   assert.ok(square.y <= tee.y);
+  // A layer on the right edge is cut as deep as its width with the same room.
+  assert.deepEqual(thumbnailSquare({ x: 900, y: 300, width: 124, height: 400 }, canvas), { x: 875, y: 426, side: 149 });
   // A layer that touches no edge has no depth, and one on a side edge counts its width.
   assert.equal(edgeDepth({ x: 10, y: 10, width: 50, height: 50 }, canvas), Infinity);
   assert.equal(edgeDepth({ x: 0, y: 100, width: 80, height: 400 }, canvas), 80);
   assert.equal(edgeDepth({ x: 0, y: 0, width: 80, height: 40 }, canvas), 40);
+});
+
+test('a layer that touches no edge is cut the same square as before the edge depth changed', () => {
+  const canvas = { width: 1024, height: 1024 };
+  // Bounds of the alien's layers, measured with layerBounds, and the squares they were cut to
+  // when an edge layer got 1.5 times its depth. None of them touches an edge.
+  const cases = [
+    [{ x: 545, y: 617, width: 167, height: 97 }, { x: 528, y: 565, side: 201 }],
+    [{ x: 416, y: 427, width: 383, height: 119 }, { x: 378, y: 257, side: 459 }],
+    [{ x: 262, y: 384, width: 581, height: 206 }, { x: 246, y: 180, side: 614 }],
+    [{ x: 204, y: 70, width: 676, height: 365 }, { x: 235, y: 0, side: 614 }],
+    [{ x: 277, y: 105, width: 460, height: 226 }, { x: 231, y: 0, side: 552 }],
+  ];
+  for (const [bounds, square] of cases) {
+    assert.equal(edgeDepth(bounds, canvas), Infinity);
+    assert.deepEqual(thumbnailSquare(bounds, canvas), square);
+  }
+});
+
+/**
+ * A fixture style of plain blocks: a background, a head and two clothes
+ * layers that run off the bottom of the canvas.
+ */
+function clothesFixture() {
+  const manifest = {
+    version: 1,
+    style: 'clothes-fixture',
+    name: 'Clothes fixture',
+    canvas: { width: 100, height: 100 },
+    groups: [
+      { id: 'background', label: 'Background', base: true, options: [{ id: 'grey', label: 'Grey', src: 'bg.png' }] },
+      { id: 'body', label: 'Body', base: true, options: [{ id: 'head', label: 'Head', src: 'head.png' }] },
+      {
+        id: 'clothes',
+        label: 'Clothes',
+        options: [
+          { id: 'tee', label: 'Tee', src: 'tee.png' },
+          { id: 'coat', label: 'Coat', src: 'coat.png' },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(validateManifest(manifest), { ok: true, errors: [] });
+  const layers = {
+    'bg.png': block(100, 100, { x: 0, y: 0, width: 100, height: 100 }, [90, 90, 90, 255]),
+    'head.png': block(100, 100, { x: 30, y: 20, width: 40, height: 50 }, [230, 190, 150, 255]),
+    'tee.png': block(100, 100, { x: 20, y: 70, width: 60, height: 30 }, [200, 10, 10, 255]),
+    'coat.png': block(100, 100, { x: 10, y: 60, width: 80, height: 40 }, [10, 10, 200, 255]),
+  };
+  return { manifest, pixelsOf: (src) => layers[src] };
+}
+
+test('a fixture whose clothes layer touches the bottom edge gets a square on that edge, as deep as the clothes with room', () => {
+  const { manifest, pixelsOf } = clothesFixture();
+  const clothes = group(manifest, 'clothes');
+  const current = { background: 'grey', body: 'head', clothes: 'tee' };
+  // The tee is 60 x 30 on the bottom edge: 30 + 2 x 3 is 36, where 1.5 times its depth gave 45.
+  // The coat is 80 x 40: 40 + 2 x 4 is 48.
+  const expected = { tee: { x: 32, y: 64, side: 36 }, coat: { x: 26, y: 52, side: 48 } };
+  for (const option of clothes.options) {
+    const own = layerBounds(pixelsOf(option.src));
+    assert.equal(own.y + own.height, 100, `${option.id} touches the bottom edge`);
+    const square = thumbnailSquare(own, manifest.canvas);
+    assert.deepEqual(square, expected[option.id], option.id);
+    // The tile ends at the bottom of the canvas, and the top of the clothes is in its top quarter.
+    assert.equal(square.y + square.side, 100, option.id);
+    assert.ok(own.y >= square.y && own.y - square.y < square.side / 4, option.id);
+    // The tile drawn for the option is the picture cut to that square.
+    const thumbnail = drawThumbnail({ manifest, selection: current, group: clothes, choice: option.id, pixelsOf });
+    const picture = compositeLayers(
+      100,
+      100,
+      resolveSelection(manifest, thumbnailSelection(current, 'clothes', option.id)).map((layer) => pixelsOf(layer.option.src)),
+    );
+    assert.deepEqual(thumbnail, cut(picture, square), option.id);
+  }
+});
+
+test('on each style in styles/, a Clothes tile ends at the bottom of the canvas with the top of the clothes in its top quarter', async () => {
+  const index = JSON.parse(await readFile(new URL('../styles/index.json', import.meta.url), 'utf8'));
+  assert.ok(index.styles.length > 0);
+  for (const entry of index.styles) {
+    const manifestUrl = new URL(`../${entry.manifest}`, import.meta.url);
+    const manifest = JSON.parse(await readFile(manifestUrl, 'utf8'));
+    const clothes = group(manifest, 'clothes');
+    assert.ok(clothes, `${entry.id} has a Clothes group`);
+    const { canvas } = manifest;
+    for (const option of clothes.options) {
+      const name = `${entry.id} ${option.id}`;
+      const bounds = layerBounds(await readPng(new URL(option.src, manifestUrl)));
+      const square = thumbnailSquare(bounds, canvas);
+      assert.equal(square.y + square.side, canvas.height, `${name} ends at the bottom`);
+      assert.ok(bounds.y >= square.y, `${name} starts inside the tile`);
+      assert.ok(bounds.y - square.y < square.side / 4, `${name}: top at ${bounds.y - square.y} of ${square.side}`);
+    }
+  }
 });
 
 test('the alien tiles zoom in on their layer: mouth, eyes, glasses and hats each fill most of the tile', () => {

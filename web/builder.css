@@ -145,7 +145,39 @@ input {
 main {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 8px var(--page-pad) 64px;
+  padding: 8px var(--page-pad) 40px;
+}
+
+/*
+ * One quiet line at the foot of the page, after the whole builder and
+ * outside main, so it doesn't move with the preview's column. It lines up
+ * with main's left edge, with 40 px of paper above it and 40 px under it.
+ */
+.foot {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 var(--page-pad) 40px;
+}
+
+.foot p {
+  max-width: 68ch;
+  color: var(--muted);
+  font-size: var(--t-small);
+  line-height: 1.5;
+  text-align: left;
+  text-wrap: balance;
+}
+
+.foot a {
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.foot a:hover {
+  text-decoration-thickness: 2px;
 }
 
 .intro {
@@ -465,6 +497,7 @@ label.swatch:has(input:focus-visible) {
   border-radius: var(--r-card);
   background: var(--card);
   box-shadow: 0 6px 0 var(--ink);
+  transition: background-color 0.38s var(--ease-out);
 }
 
 .stage {
@@ -497,6 +530,41 @@ label.swatch:has(input:focus-visible) {
  */
 .stage-card.round #preview {
   clip-path: circle(closest-side at 50% 50%);
+}
+
+/*
+ * Round, the card is the page's paper around the circle, and the circle
+ * has a 2 px ink edge, the width of --stroke, so its outline holds on a
+ * white picture too. The edge is a ring drawn over the picture on the same
+ * circle, closest-side at the centre, so it fits a canvas of any shape.
+ * It is the page's, not the picture's: Download saves the picture as it is.
+ */
+.stage-card.round {
+  background: var(--paper);
+}
+
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    transparent calc(100% - 2.5px),
+    var(--ink) calc(100% - 2px),
+    var(--ink) calc(100% - 0.5px),
+    transparent 100%
+  );
+  /*
+   * No fade: #preview's clip goes from inset() to circle(), two shapes that
+   * don't interpolate, so the clip changes at once. The ring changes with
+   * it, so it is never on a square picture or missing from a round one.
+   */
+  opacity: 0;
+}
+
+.stage-card.round .stage::after {
+  opacity: 1;
 }
 
 .circle-switch {
@@ -1197,7 +1265,7 @@ label.tile:not(.swatch):has(input:focus-visible) {
   }
 
   main {
-    padding: 4px var(--page-pad) 48px;
+    padding: 4px var(--page-pad) 40px;
   }
 
   .intro {
@@ -1347,8 +1415,10 @@ label.tile:not(.swatch):has(input:focus-visible) {
   }
 }
 
+/* Round, its outline is the circle's ink edge, like the big preview's, on the bar's paper. */
 .mini-preview.round {
   border-radius: 50%;
+  background: var(--paper);
 }
 
 #mini-canvas {
