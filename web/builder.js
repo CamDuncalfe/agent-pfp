@@ -47,6 +47,7 @@ import {
   focusAfterMiniPreview,
   miniPreviewShown,
   scrollBackBehavior,
+  scrollClearOfBar,
   shareOnScreen,
 } from '../src/mini-preview.js';
 
@@ -88,6 +89,7 @@ const stageCardEl = document.querySelector('.stage-card');
 const sparklesEl = document.querySelector('.sparkles');
 const circleEl = document.querySelector('#circle');
 const stageColumnEl = document.querySelector('.stage-column');
+const miniBarEl = document.querySelector('#mini-bar');
 const miniPreviewEl = document.querySelector('#mini-preview');
 const miniCanvasEl = document.querySelector('#mini-canvas');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -148,12 +150,13 @@ function clearPreview() {
 }
 
 /**
- * Show the small preview while miniPreviewShown in src/mini-preview.js says
- * so. It is pinned to the screen, so nothing else on the page moves.
- * web/builder.css slides it in and out with the shown class. While it is
- * gone, its slide out included, it is inert, so the keyboard, a tap and a
- * screen reader don't reach it. When it had the focus, the focus goes to
- * the preview's section first (focusAfterMiniPreview).
+ * Show the bar with the small preview in it while miniPreviewShown in
+ * src/mini-preview.js says so. The bar is fixed to the screen, so nothing
+ * else on the page moves. web/builder.css slides it down and up with the
+ * shown class. While it is gone, its slide out included, the bar is inert,
+ * so the keyboard, a tap and a screen reader don't reach the small preview
+ * or anything else in it. When the small preview had the focus, the focus
+ * goes to the preview's section first (focusAfterMiniPreview).
  */
 function updateMiniPreview() {
   const screen = { width: window.innerWidth, height: window.innerHeight };
@@ -161,8 +164,29 @@ function updateMiniPreview() {
   const shown = miniPreviewShown({ pageWidth: window.innerWidth, share, hasPicture: miniHasPicture });
   const hadFocus = document.activeElement === miniPreviewEl;
   if (focusAfterMiniPreview({ shown, hadFocus }) === 'preview') stageColumnEl.focus({ preventScroll: true });
-  miniPreviewEl.classList.toggle('shown', shown);
-  miniPreviewEl.inert = !shown;
+  miniBarEl.classList.toggle('shown', shown);
+  miniBarEl.inert = !shown;
+}
+
+/**
+ * When the keyboard focus moves to a control under the bar, scroll the page
+ * so the control is in view below it (scrollClearOfBar). This runs a frame
+ * after the focus moves, once the browser has scrolled the control into
+ * the screen itself. A tap focuses only what is in view, so it is left as
+ * it is. The preview's section is left out: only the page's script focuses
+ * it, when the page scrolls back to it (scrollBackToPreview) or the bar has
+ * gone, and a scroll here would cut the smooth scroll back short.
+ */
+function keepFocusClearOfBar(event) {
+  const target = event.target;
+  if (!(target instanceof Element) || target === stageColumnEl || miniBarEl.contains(target)) return;
+  requestAnimationFrame(() => {
+    if (document.activeElement !== target || !target.matches(':focus-visible')) return;
+    // The bar is fixed at the top, so its bottom edge is its height, also while it slides in.
+    const bar = { shown: miniBarEl.classList.contains('shown'), bottom: miniBarEl.offsetHeight };
+    const by = scrollClearOfBar(target.getBoundingClientRect(), bar);
+    if (by) window.scrollBy({ top: by, behavior: 'instant' });
+  });
 }
 
 /** Look again once a frame at most, on each scroll and resize. */
@@ -1012,9 +1036,10 @@ function createSwitcher(styleCount, linked) {
   });
 }
 
-/** The name in the wordmark and the title comes from src/brand.js, the one place it is written. */
+/** The name in the wordmark, the small preview's bar and the title comes from src/brand.js, the one place it is written. */
 function showName() {
   document.querySelector('#wordmark').textContent = NAME;
+  document.querySelector('#mini-bar-name').textContent = NAME;
   document.title = pageTitle(NAME);
 }
 
@@ -1022,6 +1047,7 @@ async function start() {
   showName();
   miniPreviewEl.setAttribute('aria-label', MINI_PREVIEW_NAME);
   miniPreviewEl.addEventListener('click', scrollBackToPreview);
+  document.addEventListener('focusin', keepFocusClearOfBar);
   window.addEventListener('scroll', scheduleMiniPreview, { passive: true });
   window.addEventListener('resize', scheduleMiniPreview);
   updateMiniPreview();

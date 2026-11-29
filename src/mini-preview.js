@@ -1,13 +1,19 @@
 /**
  * The small preview: on a page under 900 px wide, a 96 px copy of the big
- * preview pinned in the top right corner of the screen while the big one is
- * scrolled out of view. It shows the finished picture the big preview shows,
- * scaled down by the browser. Nothing is stacked for it (AGENTS.md rule 3).
- * Tapping it scrolls the page back up to the big preview.
+ * preview while the big one is scrolled out of view. It sits on the right of
+ * a bar fixed across the top of the screen, with the product's name on the
+ * left. The bar is 124 px tall and opaque, so the page scrolls under it and
+ * a button is either in view below it or under it, never half covered. On
+ * a screen under 480 px tall the small preview is 56 px and the bar 84 px.
+ * The bar and the small preview come and go together. The small preview
+ * shows the finished picture the big preview shows, scaled down by the
+ * browser. Nothing is stacked for it (AGENTS.md rule 3). Tapping it scrolls
+ * the page back up to the big preview.
  *
  * web/builder.js reads the page's width and how much of the big picture is
- * on screen, and these functions say whether the small preview shows and
- * how the page scrolls back.
+ * on screen, and these functions say whether the bar shows, how the page
+ * scrolls back, and how far it scrolls to bring a focused control out from
+ * under the bar.
  *
  * This module has no Node or browser dependencies.
  */
@@ -34,7 +40,7 @@ export function shareOnScreen(box, screen) {
 }
 
 /**
- * Whether the small preview shows: on a page under WIDE_PAGE px wide, while
+ * Whether the small preview shows, and the bar with it: on a page under WIDE_PAGE px wide, while
  * less than half of the big picture is on screen and a finished picture is
  * in it. At exactly half it is gone. While a style loads and after one
  * failed to load, the small preview is empty, so it is gone too. A redraw
@@ -74,3 +80,26 @@ export function scrollBackBehavior(reducedMotion) {
 
 /** The name a screen reader reads for the small preview. */
 export const MINI_PREVIEW_NAME = 'Back to the preview';
+
+/**
+ * The room left between the bar's bottom edge and a control the focus moved
+ * to, so its focus ring shows too. The widest ring in web/builder.css is
+ * 6 px outside the control (a 3 px outline 3 px out).
+ */
+export const BELOW_BAR = 12;
+
+/**
+ * How far the page scrolls when the keyboard focus moves to a control: when
+ * the bar shows and the control's top is under it or less than BELOW_BAR px
+ * below its bottom edge, where its focus ring would be under the bar, by the
+ * amount that puts the top BELOW_BAR px below the bar's bottom edge.
+ * Otherwise 0, so a control with its ring clear of the bar, or any control
+ * while the bar is gone, stays where it is. A negative amount scrolls up.
+ * @param {{ top: number }} box the control's box, as getBoundingClientRect gives it
+ * @param {{ shown: boolean, bottom: number }} bar whether the bar shows, and its bottom edge from the top of the screen
+ * @returns {number} the amount for window.scrollBy
+ */
+export function scrollClearOfBar(box, bar) {
+  if (!bar.shown || !(box.top < bar.bottom + BELOW_BAR)) return 0;
+  return box.top - (bar.bottom + BELOW_BAR);
+}
