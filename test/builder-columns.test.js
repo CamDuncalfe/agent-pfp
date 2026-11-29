@@ -84,7 +84,7 @@ test('the numbers in the column rule come from the panel, the gap and the swatch
   assert.match(css, /\.stage-row \{[^}]*grid-template-columns: calc\(var\(--swatch\) \+ (\d+)px\) minmax\(0, 1fr\);[^}]*gap: (\d+)px;/);
   const [extra, rowGap] = numbers(/\.stage-row \{[^}]*grid-template-columns: calc\(var\(--swatch\) \+ (\d+)px\) minmax\(0, 1fr\);[^}]*gap: (\d+)px;/);
   assert.equal(swatchRoom, extra + rowGap);
-  assert.match(css, /~ \.actions,\s*\.stage-row:has\(\.swatches:not\(\[hidden\]\)\) ~ \.size-picker,\s*\.stage-row:has\(\.swatches:not\(\[hidden\]\)\) ~ \.status \{\s*margin-left: calc\(var\(--swatch\) \+ 28px\);/);
+  assert.match(css, /@media \(min-width: 900px\) \{\s*\.stage-row:has\(\.swatches:not\(\[hidden\]\)\) ~ \.actions,\s*\.stage-row:has\(\.swatches:not\(\[hidden\]\)\) ~ \.size-picker,\s*\.stage-row:has\(\.swatches:not\(\[hidden\]\)\) ~ \.status \{\s*margin-left: calc\(var\(--swatch\) \+ 28px\);/);
   assert.equal(swatchRoom, 28);
 });
 
@@ -171,7 +171,8 @@ test('criterion 4: a trait tab shows three tiles a row or more from 900 px, and 
 
 test('criterion 7: the rules for the page under 900 px are as they were', () => {
   // The new rules all sit in a min-width: 900px query, or are overridden by the one-column rule.
-  assert.match(css, /@media \(max-width: 899px\)\s*\{\s*\.layout\s*\{\s*grid-template-columns: minmax\(0, 1fr\);\s*gap: 28px;\s*\}\s*\}/);
+  // Ticket #127 changed the gap under 900 px (test/page-order.test.js).
+  assert.match(css, /@media \(max-width: 899px\)\s*\{\s*\.layout\s*\{\s*grid-template-columns: minmax\(0, 1fr\);\s*gap: 24px;\s*\}/);
   const phone = /@media \(max-width: 560px\)\s*\{([\s\S]*?)\n\}/.exec(css)[1];
   assert.match(phone, /\.tiles \{\s*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);\s*gap: 8px;/);
   assert.match(phone, /--swatch: 24px;/);

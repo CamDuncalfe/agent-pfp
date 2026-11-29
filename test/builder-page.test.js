@@ -65,7 +65,7 @@ test('the page takes the lock text and the aria-label from src/locks.js and sets
 
 test('the page has four buttons under the preview: Randomize, Download image, Copy link and Reset', async () => {
   const html = await read('index.html');
-  const actions = /<div class="actions">([\s\S]*?)<\/div>/.exec(html)[1];
+  const actions = /<div id="actions" class="actions">([\s\S]*?)<fieldset id="size"/.exec(html)[1];
   // A button's name is its text, without the parts hidden from screen readers.
   const name = (inner) =>
     inner
@@ -240,7 +240,7 @@ test('the logo is the wordmark, with no image, and the name is written in src/br
   );
   // The name in the bar is set like the wordmark.
   assert.match(html, /<p id="mini-bar-name" class="wordmark mini-bar-name" aria-hidden="true"><\/p>/);
-  assert.match(js, /async function start\(\) \{\n\s*showName\(\);/);
+  assert.match(js, /async function start\(\) \{\n(?:\s*placeControls\(\);\n\s*widePage\.addEventListener\('change', placeControls\);\n)?\s*showName\(\);/);
   const withoutShareTags = (text) => text.replace(/<meta (name|property)="(description|og:[a-z:]+|twitter:[a-z]+)" content="[^"]*" \/>/g, '');
   for (const file of ['index.html', 'builder.js', 'builder.css', 'thumbnail-worker.js', 'layers.js']) {
     assert.ok(!withoutShareTags(await read(file)).includes(NAME), file);
@@ -447,7 +447,7 @@ test('each grid is a radio group named by its heading, and each tile is named by
 
 test('the background group is a column of swatches on the left of the preview', async () => {
   const html = await read('index.html');
-  const row = /<div class="stage-row">([\s\S]*?)<div class="actions">/.exec(html)[1];
+  const row = /<div class="stage-row">([\s\S]*?)<div id="actions" class="actions">/.exec(html)[1];
   assert.ok(row.indexOf('id="swatches"') < row.indexOf('class="stage-card"'), 'the column comes first, on the left');
   const js = await read('builder.js');
   assert.match(js, /buildSwatches\(swatchGroup\(manifest\), locks, pixelArt\);/);
@@ -698,26 +698,25 @@ test('the settle, the sparkle and the pop stop with reduced motion on', async ()
   assert.match(js, /function replay\(element, className\) \{\n\s*element\.classList\.remove\(className\);\n\s*void element\.offsetWidth;\n\s*element\.classList\.add\(className\);/);
 });
 
-test('the buttons sit in two rows on a wide page and three on a phone, and Reset wraps before two buttons overlap', async () => {
+test('the buttons sit in two rows on a wide page, and a button wraps before two buttons overlap', async () => {
   const css = plain(await read('builder.css'));
-  // Under 900 px the buttons are one flex row that wraps.
-  const actions = Object.fromEntries(declarations(css, '.actions'));
-  assert.equal(actions['flex-wrap'], 'wrap');
-  assert.deepEqual(
-    declarations(css, '.actions').filter(([name]) => name === 'display').map(([, value]) => value),
-    ['flex', 'grid'],
-  );
+  // Under 900 px Randomize and Download image are one flex row that wraps, and Copy link and Reset another.
+  assert.match(css, /\.actions,\s*\.more-actions \{\s*display: flex;\s*flex-wrap: wrap;\s*gap: 12px;\s*\}/);
   // From 900 px, two columns in source order: Randomize and Download image, then Copy link and Reset.
   // The tracks can shrink, so a button's text wraps inside it before the row runs off the column.
-  const wide = /@media \(min-width: 900px\)\s*\{\s*\.actions\s*\{([^}]*)\}\s*\}/.exec(css);
+  const wide = /@media \(min-width: 900px\)\s*\{\s*\.actions\s*\{([^}]*)\}\s*\.more-actions\s*\{([^}]*)\}\s*\}/.exec(css);
   assert.ok(wide, 'the grid sits in a min-width: 900px query');
   assert.match(wide[1], /display: grid;\s*grid-template-columns: repeat\(2, minmax\(0, max-content\)\);\s*justify-items: start;/);
+  // Copy link and Reset are the grid's second row and share its two columns, as when they were its items.
+  assert.match(wide[2], /grid-column: 1 \/ -1;\s*display: grid;\s*grid-template-columns: subgrid;\s*justify-items: start;/);
   const html = await read('index.html');
-  const actionsHtml = /<div class="actions">([\s\S]*?)<\/div>/.exec(html)[1];
+  const actionsHtml = /<div id="actions" class="actions">([\s\S]*?)<fieldset id="size"/.exec(html)[1];
   assert.deepEqual([...actionsHtml.matchAll(/<button type="button" id="([^"]+)"/g)].map((match) => match[1]), ['randomize', 'download', 'copy-link', 'reset']);
-  // On a phone Randomize and Download image each take a row, and Copy link and Reset share the third at their own widths.
+  const share = /<div id="share-actions" class="more-actions">([\s\S]*?)<\/div>/.exec(actionsHtml)[1];
+  assert.deepEqual([...share.matchAll(/<button type="button" id="([^"]+)"/g)].map((match) => match[1]), ['copy-link', 'reset']);
+  // On a phone the rule for Randomize and Download image is the only one for a button of its own.
   const phone = /@media \(max-width: 560px\)\s*\{([\s\S]*?)\n\}/.exec(css)[1];
-  assert.match(phone, /#randomize,\s*#download\s*\{\s*flex: 1 1 100%;/);
+  assert.match(phone, /#randomize,\s*#download\s*\{\s*flex: 1 1 auto;/);
   assert.doesNotMatch(phone, /#copy-link|#reset/);
   // A button is never wider than its row.
   assert.equal(Object.fromEntries(declarations(css, '.button'))['max-width'], '100%');
