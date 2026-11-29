@@ -32,10 +32,10 @@
       "tile": "styles/raccoon/tile.png"
     },
     {
-      "id": "frog",
-      "name": "Frog",
-      "manifest": "styles/frog/manifest.json",
-      "tile": "styles/frog/tile.png"
+      "id": "koala",
+      "name": "Koala",
+      "manifest": "styles/koala/manifest.json",
+      "tile": "styles/koala/tile.png"
     },
     {
       "id": "duck",

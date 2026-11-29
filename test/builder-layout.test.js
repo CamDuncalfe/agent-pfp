@@ -231,7 +231,7 @@ test('the Character tab shows each style in index order, and a coming-soon chara
   const tiles = characterTiles(index.styles, index.comingSoon);
   assert.deepEqual(
     tiles.map((tile) => tile.name),
-    ['Alien', 'Bear', 'Fox', 'Cat', 'Raccoon', 'Frog', 'Duck', 'Penguin', 'Owl', 'Rabbit', 'Skeleton', 'Cyclops'],
+    ['Alien', 'Bear', 'Fox', 'Cat', 'Raccoon', 'Koala', 'Duck', 'Penguin', 'Owl', 'Rabbit', 'Skeleton', 'Cyclops'],
   );
   assert.deepEqual(tiles[0], { id: 'alien', name: 'Alien', comingSoon: false, style: index.styles[0] });
   assert.deepEqual(tiles[6], { id: 'duck', name: 'Duck', comingSoon: false, style: index.styles[6] });

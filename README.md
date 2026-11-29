@@ -10,7 +10,7 @@ I'm building it during the [Qodo Software Factory Hackathon](https://hackathon.q
 
 ![The builder page showing the alien in a cowboy hat, heart shades and a purple hoodie](docs/img/builder.png)
 
-The alien in the screenshot is the first style I've made, and the builder opens on it. The bear, fox, cat, raccoon and frog are styles too. Each one's layers are in its own folder in [styles/](styles/), like [styles/alien/](styles/alien/). I own the artwork, and no license on the code covers it. Each folder's `NOTICE.md`, like [styles/alien/NOTICE.md](styles/alien/NOTICE.md), says what you can do with it.
+The alien in the screenshot is the first style I've made, and the builder opens on it. The bear, fox, cat, raccoon, koala, duck, penguin, owl, rabbit, skeleton and cyclops are styles too. Each one's layers are in its own folder in [styles/](styles/), like [styles/alien/](styles/alien/). I own the artwork, and no license on the code covers it. Each folder's `NOTICE.md`, like [styles/alien/NOTICE.md](styles/alien/NOTICE.md), says what you can do with it.
 
 ## What works today
 
@@ -32,7 +32,7 @@ The alien in the screenshot is the first style I've made, and the builder opens 
   - At the foot of the page, under the builder, one small line says the builder is made during the Qodo Software Factory Hackathon, by coding agents with Qodo reviewing each pull request. It links to the code and to the [factory log](docs/factory-log.md) on GitHub. Its words and both addresses are in [src/brand.js](src/brand.js), and a test fails when [web/index.html](web/index.html) differs from them.
 - A style index, [styles/index.json](styles/index.json), that lists the styles the builder offers and the characters it shows as coming soon. It is documented in [docs/styles.md](docs/styles.md).
 
-The builder offers the twelve styles in [styles/index.json](styles/index.json): the alien, bear, fox, cat, raccoon, frog, duck, penguin, owl, rabbit, skeleton and cyclops. The index lists no coming-soon character, so the Character tab shows the twelve styles only. The files under `fixtures/` are plain shapes used as test data. [fixtures/index.json](fixtures/index.json) lists the fixture styles that pass the render check, and the builder doesn't offer them.
+The builder offers the twelve styles in [styles/index.json](styles/index.json): the alien, bear, fox, cat, raccoon, koala, duck, penguin, owl, rabbit, skeleton and cyclops. The index lists no coming-soon character, so the Character tab shows the twelve styles only. The files under `fixtures/` are plain shapes used as test data. [fixtures/index.json](fixtures/index.json) lists the fixture styles that pass the render check, and the builder doesn't offer them.
 
 ## Run it
 
