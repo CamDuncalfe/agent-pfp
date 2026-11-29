@@ -173,11 +173,13 @@ function updateMiniPreview() {
  * so the control is in view below it (scrollClearOfBar). This runs a frame
  * after the focus moves, once the browser has scrolled the control into
  * the screen itself. A tap focuses only what is in view, so it is left as
- * it is.
+ * it is. The preview's section is left out: only the page's script focuses
+ * it, when the page scrolls back to it (scrollBackToPreview) or the bar has
+ * gone, and a scroll here would cut the smooth scroll back short.
  */
 function keepFocusClearOfBar(event) {
   const target = event.target;
-  if (!(target instanceof Element) || miniBarEl.contains(target)) return;
+  if (!(target instanceof Element) || target === stageColumnEl || miniBarEl.contains(target)) return;
   requestAnimationFrame(() => {
     if (document.activeElement !== target || !target.matches(':focus-visible')) return;
     // The bar is fixed at the top, so its bottom edge is its height, also while it slides in.

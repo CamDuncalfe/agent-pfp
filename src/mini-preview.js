@@ -81,20 +81,25 @@ export function scrollBackBehavior(reducedMotion) {
 /** The name a screen reader reads for the small preview. */
 export const MINI_PREVIEW_NAME = 'Back to the preview';
 
-/** The room left between the bar's bottom edge and a control the focus moved to, so its focus ring shows too. */
+/**
+ * The room left between the bar's bottom edge and a control the focus moved
+ * to, so its focus ring shows too. The widest ring in web/builder.css is
+ * 6 px outside the control (a 3 px outline 3 px out).
+ */
 export const BELOW_BAR = 12;
 
 /**
  * How far the page scrolls when the keyboard focus moves to a control: when
- * the bar shows and the control's top is under it, by the amount that puts
- * the top BELOW_BAR px below the bar's bottom edge. Otherwise 0, so a
- * control clear of the bar, or any control while the bar is gone, stays
- * where it is. A negative amount scrolls up.
+ * the bar shows and the control's top is under it or less than BELOW_BAR px
+ * below its bottom edge, where its focus ring would be under the bar, by the
+ * amount that puts the top BELOW_BAR px below the bar's bottom edge.
+ * Otherwise 0, so a control with its ring clear of the bar, or any control
+ * while the bar is gone, stays where it is. A negative amount scrolls up.
  * @param {{ top: number }} box the control's box, as getBoundingClientRect gives it
  * @param {{ shown: boolean, bottom: number }} bar whether the bar shows, and its bottom edge from the top of the screen
  * @returns {number} the amount for window.scrollBy
  */
 export function scrollClearOfBar(box, bar) {
-  if (!bar.shown || !(box.top < bar.bottom)) return 0;
+  if (!bar.shown || !(box.top < bar.bottom + BELOW_BAR)) return 0;
   return box.top - (bar.bottom + BELOW_BAR);
 }

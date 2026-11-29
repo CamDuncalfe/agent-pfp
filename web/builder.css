@@ -1231,10 +1231,16 @@ label.tile:not(.swatch):has(input:focus-visible) {
     visibility 0s;
 }
 
-/* The name is set by the .wordmark rule, the phone size included, and centred in the bar's height. */
+/*
+ * The name is set by the .wordmark rule, the phone size included, and
+ * centred in the bar's height. Its line is 1.25 em tall, not the
+ * wordmark's 1, because the clip for the ellipsis would cut off the tail
+ * of the "g".
+ */
 .mini-bar-name {
   align-self: center;
   min-width: 0;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

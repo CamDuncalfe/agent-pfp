@@ -211,6 +211,9 @@ test('the bar holds the name at the page left padding and the small preview at i
   // The name is set by the wordmark's rule, centred in the bar's height.
   assert.equal(rule(css, '.mini-bar-name')['align-self'], 'center');
   assert.equal(rule(css, '.mini-bar-name')['white-space'], 'nowrap');
+  // Taller than the wordmark's line, so the clip for the ellipsis leaves the tail of the "g".
+  assert.equal(rule(css, '.mini-bar-name')['line-height'], '1.25');
+  assert.equal(rule(css, '.mini-bar-name').overflow, 'hidden');
   assert.equal(rule(css, '.mini-bar-name')['font-family'], undefined, 'the face comes from .wordmark');
 
   const js = await read('web/builder.js');
@@ -273,8 +276,12 @@ test('when the keyboard focus moves under the bar, the page scrolls the control 
   assert.equal(scrollClearOfBar({ top: 100 }, bar), 100 - 124 - BELOW_BAR);
   // Above the top of the screen.
   assert.equal(scrollClearOfBar({ top: -300 }, bar), -300 - 124 - BELOW_BAR);
-  // Clear of the bar, at its edge included, it stays.
-  assert.equal(scrollClearOfBar({ top: 124 }, bar), 0);
+  // At the bar's edge and in the gap below it, the focus ring would be under the bar, so it moves down too.
+  assert.equal(scrollClearOfBar({ top: 124 }, bar), -BELOW_BAR);
+  assert.equal(scrollClearOfBar({ top: 130 }, bar), 130 - 124 - BELOW_BAR);
+  assert.equal(scrollClearOfBar({ top: 135 }, bar), -1);
+  // With its ring clear of the bar, it stays.
+  assert.equal(scrollClearOfBar({ top: 124 + BELOW_BAR }, bar), 0);
   assert.equal(scrollClearOfBar({ top: 500 }, bar), 0);
   // The short bar.
   assert.equal(scrollClearOfBar({ top: 40 }, { shown: true, bottom: 84 }), 40 - 84 - BELOW_BAR);
@@ -286,6 +293,8 @@ test('when the keyboard focus moves under the bar, the page scrolls the control 
   assert.match(js, /document\.addEventListener\('focusin', keepFocusClearOfBar\);/);
   // The keyboard focus only, outside the bar, read a frame later from the bar's own height.
   assert.match(js, /miniBarEl\.contains\(target\)\) return;/);
+  // The preview's section is skipped, so the smooth scroll back to it isn't cut short by an instant one.
+  assert.match(js, /if \(!\(target instanceof Element\) \|\| target === stageColumnEl \|\| miniBarEl\.contains\(target\)\) return;/);
   assert.match(js, /!target\.matches\(':focus-visible'\)\) return;/);
   assert.match(js, /const bar = \{ shown: miniBarEl\.classList\.contains\('shown'\), bottom: miniBarEl\.offsetHeight \};/);
   assert.match(js, /const by = scrollClearOfBar\(target\.getBoundingClientRect\(\), bar\);\n\s*if \(by\) window\.scrollBy\(\{ top: by, behavior: 'instant' \}\);/);
