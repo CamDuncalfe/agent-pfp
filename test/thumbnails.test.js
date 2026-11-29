@@ -11,6 +11,7 @@ import {
   NONE_VALUE,
   EDGE_DEPTHS,
   MAX_SHARE,
+  SMALL_LAYER_SHARE,
   THUMBNAIL_MAX_SIDE,
   THUMBNAIL_WIDTH,
   choiceFromValue,
@@ -27,6 +28,7 @@ import {
   thumbnailSelection,
   thumbnailSources,
   thumbnailSquare,
+  tileArea,
   traitTiles,
   unionBounds,
 } from '../src/thumbnails.js';
@@ -441,6 +443,159 @@ test('a thumbnail of a big canvas is scaled down to the most a thumbnail holds',
   const red = drawThumbnail({ manifest, selection: { background: 'red', hat: 'top' }, group: manifest.groups[0], choice: 'red', pixelsOf });
   assert.equal(red.width, THUMBNAIL_MAX_SIDE);
   assert.ok(Array.from({ length: red.data.length / 4 }, (_, i) => red.data[i * 4 + 2]).every((blue) => blue === 0), 'no hat on the background tile');
+});
+
+/** How main framed a tile: the None tile by the group's box, an option by its own layer box. */
+function mainTileArea(groupOf, choice, boundsOf) {
+  if (choice === null) return unionBounds(groupOf.options.map((option) => boundsOf(option.src)));
+  return boundsOf(groupOf.options.find((option) => option.id === choice).src);
+}
+
+/**
+ * A hat group of fixture rectangles. The big hat sets the group's box,
+ * 100 x 100 at 50,20 on a 200 x 200 canvas, and `small` is the other layer.
+ */
+function smallLayerGroup(small, optional = false) {
+  const rects = { 'big.png': { x: 50, y: 20, width: 100, height: 100 }, 'small.png': small };
+  const hat = {
+    id: 'hat',
+    label: 'Hat',
+    ...(optional ? { optional: true } : {}),
+    options: [
+      { id: 'big', label: 'Big hat', src: 'big.png' },
+      { id: 'small', label: 'Small', src: 'small.png' },
+    ],
+  };
+  return { hat, boundsOf: (src) => rects[src] };
+}
+
+test('SMALL_LAYER_SHARE is 0.4', () => {
+  assert.equal(SMALL_LAYER_SHARE, 0.4);
+});
+
+test('in a group with no None tile, a layer under 0.4 of the group box in both sides is framed by the group box', () => {
+  const box = { x: 50, y: 20, width: 100, height: 100 };
+  const cases = [
+    // Under 0.4 in both: the group's box.
+    [{ x: 80, y: 60, width: 39, height: 39 }, box],
+    [{ x: 80, y: 90, width: 10, height: 5 }, box],
+    // Exactly 0.4 is not under it: its own box.
+    [{ x: 80, y: 80, width: 40, height: 40 }, null],
+    [{ x: 80, y: 80, width: 39, height: 40 }, null],
+    [{ x: 80, y: 80, width: 40, height: 39 }, null],
+    // Under 0.4 in one side only: its own box, like a wide flat brim.
+    [{ x: 50, y: 100, width: 100, height: 10 }, null],
+    [{ x: 95, y: 20, width: 10, height: 100 }, null],
+    // Over 0.4 in both.
+    [{ x: 60, y: 60, width: 72, height: 49 }, null],
+  ];
+  for (const [small, expected] of cases) {
+    const { hat, boundsOf } = smallLayerGroup(small);
+    const name = `${small.width} x ${small.height}`;
+    assert.deepEqual(tileArea(hat, 'small', boundsOf), expected ?? small, name);
+    // The big layer and a None-less group's other tiles keep their own box.
+    assert.deepEqual(tileArea(hat, 'big', boundsOf), boundsOf('big.png'), name);
+  }
+});
+
+test('in a group with a None tile, a small layer keeps its own box and the None tile has the group box', () => {
+  const small = { x: 80, y: 90, width: 10, height: 10 };
+  const { hat, boundsOf } = smallLayerGroup(small, true);
+  assert.ok(traitTiles(hat).some((tile) => tile.choice === null));
+  assert.deepEqual(tileArea(hat, 'small', boundsOf), small);
+  assert.deepEqual(tileArea(hat, null, boundsOf), { x: 50, y: 20, width: 100, height: 100 });
+});
+
+test('a layer that draws nothing keeps a null box, and an unknown option is refused by tileArea', () => {
+  const { hat } = smallLayerGroup({ x: 80, y: 90, width: 10, height: 10 });
+  const boundsOf = (src) => (src === 'small.png' ? null : { x: 50, y: 20, width: 100, height: 100 });
+  assert.equal(tileArea(hat, 'small', boundsOf), null);
+  assert.throws(() => tileArea(hat, 'nope', boundsOf), /no option "nope"/);
+});
+
+test('drawThumbnail cuts a small layer of a group with no None tile to the group box square, and a bigger one to its own', () => {
+  const manifest = {
+    version: 1,
+    style: 'small-layer',
+    name: 'Small layer',
+    canvas: { width: 200, height: 200 },
+    groups: [
+      { id: 'background', label: 'Background', base: true, options: [{ id: 'grey', label: 'Grey', src: 'bg.png' }] },
+      {
+        id: 'hat',
+        label: 'Hat',
+        options: [
+          { id: 'big', label: 'Big hat', src: 'big.png' },
+          { id: 'tiny', label: 'Tiny', src: 'tiny.png' },
+          { id: 'edge', label: 'Edge', src: 'edge.png' },
+        ],
+      },
+    ],
+  };
+  const rects = {
+    'big.png': { x: 50, y: 20, width: 100, height: 100 },
+    'tiny.png': { x: 90, y: 90, width: 39, height: 30 },
+    'edge.png': { x: 90, y: 90, width: 40, height: 30 },
+  };
+  const layers = {
+    'bg.png': block(200, 200, { x: 0, y: 0, width: 200, height: 200 }, [120, 120, 120, 255]),
+    ...Object.fromEntries(Object.entries(rects).map(([src, rect]) => [src, block(200, 200, rect, [0, 0, 255, 255])])),
+  };
+  const pixelsOf = (src) => layers[src];
+  const hat = manifest.groups[1];
+  const draw = (choice) => drawThumbnail({ manifest, selection: { background: 'grey', hat: 'big' }, group: hat, choice, pixelsOf });
+  const pictureWith = (choice) => compositeLayers(200, 200, [layers['bg.png'], layers[`${choice}.png`]]);
+  assert.deepEqual(draw('tiny'), cut(pictureWith('tiny'), thumbnailSquare(rects['big.png'], manifest.canvas)));
+  assert.deepEqual(draw('edge'), cut(pictureWith('edge'), thumbnailSquare(rects['edge.png'], manifest.canvas)));
+  assert.deepEqual(draw('big'), cut(pictureWith('big'), thumbnailSquare(rects['big.png'], manifest.canvas)));
+});
+
+test('on the styles in styles/index.json, only the koala No hat tile is framed differently from main, like his hats', async () => {
+  const index = JSON.parse(await readFile(new URL('../styles/index.json', import.meta.url), 'utf8'));
+  assert.equal(index.styles.length, 12);
+  const changed = [];
+  let koala;
+  for (const entry of index.styles) {
+    const manifestUrl = new URL(`../${entry.manifest}`, import.meta.url);
+    const manifest = JSON.parse(await readFile(manifestUrl, 'utf8'));
+    // Each layer is read once.
+    const cache = new Map();
+    for (const item of manifest.groups) {
+      for (const option of item.options) {
+        if (!cache.has(option.src)) cache.set(option.src, layerBounds(await readPng(new URL(option.src, manifestUrl))));
+      }
+    }
+    const boundsOf = (src) => cache.get(src);
+    for (const item of manifest.groups) {
+      for (const tile of traitTiles(item)) {
+        const now = tileArea(item, tile.choice, boundsOf);
+        if (JSON.stringify(now) !== JSON.stringify(mainTileArea(item, tile.choice, boundsOf))) {
+          changed.push(`${entry.id}/${item.id}/${tile.value || 'None'}`);
+        }
+      }
+    }
+    if (entry.id === 'koala') koala = { manifest, boundsOf };
+  }
+  assert.deepEqual(changed, ['koala/headwear/no-hat']);
+
+  // The koala's No hat tile is framed by his headwear's box, so its square
+  // holds his No hat layer and is as big as each of his hat tiles' squares.
+  const { manifest, boundsOf } = koala;
+  const headwear = group(manifest, 'headwear');
+  const box = unionBounds(headwear.options.map((option) => boundsOf(option.src)));
+  const own = boundsOf(group(manifest, 'headwear').options.find((option) => option.id === 'no-hat').src);
+  assert.ok(own.width < box.width * SMALL_LAYER_SHARE && own.height < box.height * SMALL_LAYER_SHARE);
+  const square = thumbnailSquare(tileArea(headwear, 'no-hat', boundsOf), manifest.canvas);
+  assert.deepEqual(square, thumbnailSquare(box, manifest.canvas));
+  assert.ok(square.x <= own.x && square.y <= own.y, 'the No hat layer starts inside the tile');
+  assert.ok(own.x + own.width <= square.x + square.side && own.y + own.height <= square.y + square.side, 'and ends inside it');
+  for (const id of ['beanie', 'cowboy-hat', 'cap']) {
+    const hat = thumbnailSquare(tileArea(headwear, id, boundsOf), manifest.canvas);
+    assert.ok(square.side >= hat.side, `No hat is framed at least as wide as the ${id}`);
+    assert.ok(square.side <= Math.round(manifest.canvas.width * MAX_SHARE), 'and zoomed in like a hat tile');
+  }
+  // Main zoomed in on the No hat layer alone, a much smaller square.
+  assert.ok(thumbnailSquare(own, manifest.canvas).side < square.side / 2);
 });
 
 test('an option whose layer draws nothing shows the middle of the picture', async () => {
