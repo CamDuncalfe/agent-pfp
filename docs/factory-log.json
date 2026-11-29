@@ -1331,5 +1331,97 @@
     "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; frog: a sample of 2000 different ones out of 2560, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
     "taste": null,
     "post": null
+  },
+  {
+    "pr": 125,
+    "url": "https://github.com/CamDuncalfe/agent-pfp/pull/125",
+    "mergedAt": "2026-11-29T02:48:26Z",
+    "merge": "00d2854682660cc9b1af06853eed9d6821a0a1c7",
+    "tickets": [
+      122
+    ],
+    "day": null,
+    "review": "findings",
+    "caught": [],
+    "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; frog: a sample of 2000 different ones out of 2560, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
+    "taste": null,
+    "post": null
+  },
+  {
+    "pr": 124,
+    "url": "https://github.com/CamDuncalfe/agent-pfp/pull/124",
+    "mergedAt": "2026-11-29T03:08:08Z",
+    "merge": "b28a08f58d5e813562d84e6717d972c2515e07cd",
+    "tickets": [
+      123
+    ],
+    "day": null,
+    "review": "findings",
+    "caught": [
+      {
+        "severity": "Medium",
+        "title": "The circle edge misaligns during toggles",
+        "fixedIn": "502f349c2afc8c3ffcc25e3b2f9f64e19d73a79d"
+      }
+    ],
+    "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; frog: a sample of 2000 different ones out of 2560, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
+    "taste": null,
+    "post": null
+  },
+  {
+    "pr": 129,
+    "url": "https://github.com/CamDuncalfe/agent-pfp/pull/129",
+    "mergedAt": "2026-11-29T03:11:35Z",
+    "merge": "a9741dcd14fe003c24a50a40f853911519086c11",
+    "tickets": [
+      128
+    ],
+    "day": null,
+    "review": "nothing",
+    "caught": [],
+    "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; frog: a sample of 2000 different ones out of 2560, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
+    "taste": null,
+    "post": null
+  },
+  {
+    "pr": 130,
+    "url": "https://github.com/CamDuncalfe/agent-pfp/pull/130",
+    "mergedAt": "2026-11-29T04:15:36Z",
+    "merge": "5d2c9e97c273195a922663b1fa401c234ca6924f",
+    "tickets": [
+      126
+    ],
+    "day": null,
+    "review": "findings",
+    "caught": [
+      {
+        "severity": "Medium",
+        "title": "Short laptop windows wrap Download text",
+        "fixedIn": "8189d1387aa558a69405245b9e19fd9d99866d25"
+      },
+      {
+        "severity": "Medium",
+        "title": "Download text wraps on narrow Windows pages",
+        "fixedIn": "618d446bdcbcb9670dfa41d96617684b3d7b6cda"
+      }
+    ],
+    "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; frog: a sample of 2000 different ones out of 2560, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
+    "taste": null,
+    "post": null
+  },
+  {
+    "pr": 131,
+    "url": "https://github.com/CamDuncalfe/agent-pfp/pull/131",
+    "mergedAt": "2026-11-29T04:47:01Z",
+    "merge": "60c67699a6ee632a89e55a034f55ced5a7ff2a3d",
+    "tickets": [
+      127
+    ],
+    "day": null,
+    "review": "nothing",
+    "caught": [],
+    "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; frog: a sample of 2000 different ones out of 2560, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
+    "taste": null,
+    "post": null
   }
 ]
