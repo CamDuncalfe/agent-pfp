@@ -275,8 +275,48 @@ test('the spacing under 900 px: status 12 px under the buttons, Copy link and Re
   assert.equal(column - 8, 12);
   assert.match(css, /\.after-panel \{\s*display: grid;\s*gap: 16px;\s*min-width: 0;\s*margin-top: 4px;\s*\}/);
   assert.equal(24 + 4, 28);
-  // From 900 px the empty box takes no grid cell, so the two columns are as they were.
-  assert.match(css, /@media \(min-width: 900px\) \{\s*\.after-panel \{\s*display: none;\s*\}\s*\}/);
+  // Empty, the box takes no grid cell, so from 900 px the two columns are as they were.
+  assert.match(css, /\.after-panel:empty \{\s*display: none;\s*\}/);
+});
+
+/**
+ * Whether web/builder.css hides the box after the panel at a width, with
+ * `children` parts in it. A box hidden from 900 px whatever it holds would
+ * hide Copy link, Reset and Size in the moment before they move back.
+ */
+function afterPanelHidden(wide, children) {
+  if (wide && /@media \(min-width: 900px\) \{\s*\.after-panel \{\s*display: none;/.test(css)) return true;
+  return children === 0 && /\.after-panel:empty \{\s*display: none;/.test(css);
+}
+
+test('criterion 3: a control in the box after the panel keeps the focus when the width crosses 900 px', () => {
+  // Chrome lays the page out at the new width before the matchMedia change event runs placeControls. A focused
+  // control that the new width hides loses the focus then, before the page can move it or give the focus back.
+  for (const Kind of [Node, MovingNode]) {
+    for (const id of ['copy-link', 'reset', 'size']) {
+      const nodes = page(Kind);
+      placeLaterControls(false, nodes);
+      const control = [nodes.shareActions, ...nodes.shareActions.children, nodes.size].find((node) => node.id === id);
+      for (const wide of [true, false, true, false]) {
+        document.activeElement = control;
+        // The layout at the new width, then the change event.
+        if (afterPanelHidden(wide, nodes.afterPanel.children.length) && nodes.afterPanel.contains(control)) {
+          document.activeElement = document.body;
+        }
+        const had = document.activeElement;
+        const moved = placeLaterControls(wide, nodes);
+        if (refocusAfterMove({ had, now: document.activeElement, moved })) document.activeElement = had;
+        assert.equal(document.activeElement, control, `${Kind.name} ${id} to ${wide ? 'wide' : 'narrow'}`);
+      }
+    }
+  }
+  // The box shows while it holds the controls, at both widths, and goes once it is empty.
+  for (const wide of [true, false]) {
+    assert.equal(afterPanelHidden(wide, 2), false);
+    assert.equal(afterPanelHidden(wide, 0), true);
+  }
+  // Nothing in it but the parts, so it is empty once they leave.
+  assert.match(html, /<div id="after-panel" class="after-panel"><\/div>/);
 });
 
 test('criterion 7: nothing new is wider than the page', () => {

@@ -14,7 +14,10 @@
  * web/index.html holds the wide order. web/builder.js reads WIDE_QUERY,
  * moves the two parts with placeLaterControls when the page opens and each
  * time the width crosses WIDE_PAGE, and gives the focus back with
- * refocusAfterMove when a move took it away.
+ * refocusAfterMove when a move took it away. The browser lays the page out
+ * at the new width before that, so web/builder.css hides #after-panel only
+ * while it is empty: a focused control in it is never hidden before it
+ * moves, which would take the focus off it before the page could look.
  *
  * This module has no Node or browser dependencies. placeLaterControls only
  * uses the element properties it names.

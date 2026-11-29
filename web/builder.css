@@ -270,7 +270,7 @@ h1 {
  * Randomize and Download image, the status line, the trait panel, then
  * Copy link and Reset and Size in #after-panel (src/page-order.js). The
  * panel is 24 px under the buttons, and the box after it 28 px under the
- * panel. From 900 px the box is empty and takes no room.
+ * panel. From 900 px the box is empty and takes no room (.after-panel:empty).
  */
 @media (max-width: 899px) {
   .layout {
@@ -290,10 +290,14 @@ h1 {
   margin-top: 4px;
 }
 
-@media (min-width: 900px) {
-  .after-panel {
-    display: none;
-  }
+/*
+ * Empty, as it is from 900 px, the box takes no room and no grid cell. It
+ * is hidden only while empty: the browser lays the page out at a new width
+ * before web/builder.js moves the controls, and a focused control in a box
+ * hidden at that moment would lose the focus.
+ */
+.after-panel:empty {
+  display: none;
 }
 
 /*
