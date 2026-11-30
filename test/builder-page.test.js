@@ -239,8 +239,9 @@ test('the logo is the wordmark, with no image, and the name is written in src/br
   assert.ok(NAME.trim().length > 0, 'a name');
   assert.ok(pageTitle(NAME).includes(NAME), 'the title holds the name');
   // The page writes the name into the wordmark, the small preview's bar and the title from src/brand.js, and no
-  // page file holds it. The one exception is the share tags in the head of index.html: a link preview doesn't run
-  // the page's script, so they hold the words themselves, and test/share.test.js checks them against src/brand.js.
+  // page file holds it. There are two exceptions in the head of index.html, because a fetch or a link preview doesn't
+  // run the page's script: the share tags, which test/share.test.js checks against src/brand.js, and the <title>,
+  // which the next test checks.
   const js = await read('builder.js');
   assert.match(
     js,
@@ -249,7 +250,8 @@ test('the logo is the wordmark, with no image, and the name is written in src/br
   // The name in the bar is set like the wordmark.
   assert.match(html, /<p id="mini-bar-name" class="wordmark mini-bar-name" aria-hidden="true"><\/p>/);
   assert.match(js, /async function start\(\) \{\n(?:\s*placeControls\(\);\n\s*widePage\.addEventListener\('change', placeControls\);\n)?\s*showName\(\);/);
-  const withoutShareTags = (text) => text.replace(/<meta (name|property)="(description|og:[a-z:]+|twitter:[a-z]+)" content="[^"]*" \/>/g, '');
+  const withoutShareTags = (text) =>
+    text.replace(/<meta (name|property)="(description|og:[a-z:]+|twitter:[a-z]+)" content="[^"]*" \/>/g, '').replace(/<title>[^<]*<\/title>/g, '');
   for (const file of ['index.html', 'builder.js', 'builder.css', 'thumbnail-worker.js', 'layers.js']) {
     assert.ok(!withoutShareTags(await read(file)).includes(NAME), file);
   }
@@ -257,6 +259,16 @@ test('the logo is the wordmark, with no image, and the name is written in src/br
   const build = await readFile(new URL('../bin/build-site.js', import.meta.url), 'utf8');
   assert.ok(!build.includes(NAME), 'bin/build-site.js holds no name of its own');
   assert.match(build, /import \{ NAME, pageTitle \} from '\.\.\/src\/brand\.js';/);
+});
+
+test('the <title> in web/index.html is pageTitle(NAME) from src/brand.js', async () => {
+  const html = await read('index.html');
+  const { NAME, pageTitle } = await import('../src/brand.js');
+  // A fetch of the page doesn't run its script, so the title it shows is the one in the file.
+  const titles = [...html.matchAll(/<title>([^<]*)<\/title>/g)].map((match) => match[1]);
+  assert.deepEqual(titles, [pageTitle(NAME)]);
+  // The page escapes nothing in it, so the name has to be plain text.
+  assert.doesNotMatch(pageTitle(NAME), /[<>&"]/);
 });
 
 test('the Character tab is the first tab, with one tile per style in the index, as a radio group', async () => {
