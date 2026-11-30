@@ -249,6 +249,20 @@ test('a style where each picture has a name of its own stays valid', async () =>
   const small = madeUp([['bg', ['sky', 'sky-500']]], { width: 64, height: 64 });
   assert.equal(downloadNameClash(small), null);
   assert.deepEqual(validateManifest(small).errors, []);
+  // A single required sky-500 option on a canvas that offers the GitHub size:
+  // its group has one choice, so it stays out of the name, and the two sizes differ.
+  const lone = madeUp([['bg', ['sky-500']]]);
+  assert.deepEqual(ids(sizesFor(lone.canvas)), ['full', 'github']);
+  assert.equal(downloadFileName(lone, { bg: 'sky-500' }, FULL_SIZE), 'agent-pfp-odd.png');
+  assert.equal(downloadFileName(lone, { bg: 'sky-500' }, GITHUB_SIZE), 'agent-pfp-odd-500.png');
+  assert.equal(downloadNameClash(lone), null);
+  assert.deepEqual(validateManifest(lone).errors, []);
+  // A sky-500 pick in the name, with no sky option to share a name with it.
+  const picked = madeUp([['bg', ['sky-500', 'sea']]]);
+  const names = ['sky-500', 'sea'].flatMap((bg) => [FULL_SIZE, GITHUB_SIZE].map((size) => downloadFileName(picked, { bg }, size)));
+  assert.deepEqual(names, ['agent-pfp-odd-sky-500.png', 'agent-pfp-odd-sky-500-500.png', 'agent-pfp-odd-sea.png', 'agent-pfp-odd-sea-500.png']);
+  assert.equal(downloadNameClash(picked), null);
+  assert.deepEqual(validateManifest(picked).errors, []);
   // A group named "style" with one choice, hyphenated ids that can't be read two ways, and one-choice groups.
   const fine = madeUp([['bg', ['sky', 'deep-sea']], ['style', ['plain']], ['hat', ['top-hat', 'cap'], true], ['body', ['bear']]]);
   assert.equal(downloadNameClash(fine), null);

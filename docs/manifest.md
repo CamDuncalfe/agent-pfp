@@ -34,12 +34,12 @@ The builder uses `over` for its thumbnails too. A thumbnail of a group's option 
 
 ## Download names
 
-Download names a file `agent-pfp-<style id>-<picks>.png`. The picks are the ids of the picked options, joined by hyphens in the order the address lists the groups. A None pick and a group with one choice add nothing. The GitHub size adds `-500`. `validateManifest` rejects a style in which two different pictures would get the same name, so a style that is valid gives each picture a name of its own. These styles get rejected:
+Download names a file `agent-pfp-<style id>-<picks>.png`. The picks are the ids of the picked options, joined by hyphens in the order the address lists the groups. A None pick and a group with one choice add nothing. The GitHub size adds `-500`. `validateManifest` rejects a style when two different pictures of it, at the sizes it offers, would get the same file name, and only then. So a style that is valid gives each picture a name of its own. Some ways that can happen:
 
-- Two optional groups that each have an option with the same id, because the first one alone and the second one alone give the same name.
-- Option ids that read two ways once they are joined, like `red` and `red-cap` in one group and `cap-blue` and `blue` in the next.
-- A last pick that ends in `-500` in a style that offers the GitHub size.
-- A group with the id `style` that has something to pick. The address has no room for it, so the name leaves it out too.
+- Two optional groups that each have an option with the same id. The first one alone and the second one alone give the same name.
+- Option ids that read two ways once they are joined, like `red` and `red-cap` in one group and `cap-blue` and `blue` in the next. `red` + `cap-blue` and `red-cap` + `blue` both give `red-cap-blue`.
+- Options `sky` and `sky-500` in the last group with a pick, in a style that offers the GitHub size. `sky-500` at Full size and `sky` at GitHub size both give `sky-500`. An id that ends in `-500` is fine without such a twin: with `sky-500` and `sea` as the backgrounds, the four names are `...-sky-500.png`, `...-sky-500-500.png`, `...-sea.png` and `...-sea-500.png`.
+- A group with the id `style` that has two or more choices. The address has no room for it, so the name leaves it out too, and two of its picks give one name.
 
 ## Options
 

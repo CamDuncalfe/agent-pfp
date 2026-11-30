@@ -102,12 +102,18 @@ export function downloadFileName(manifest, selection, size) {
 /**
  * Two different pictures of a style that downloadFileName gives one name,
  * or null when each picture, at each size the style offers, has a name of
- * its own. The name runs the picks together with hyphens and leaves out a
- * None pick, a group the address leaves out and Full size, so some styles
- * would give two pictures one name: two optional groups with an option of
- * the same id, ids like `red` and `red-cap` next to `cap`, a last pick
- * ending in `-500`, or a group named `style` with something to pick.
- * validateManifest rejects such a style.
+ * its own. validateManifest rejects a style when this finds two such
+ * pictures, and only then.
+ *
+ * The name runs the picks together with hyphens and leaves out a None pick,
+ * a group the address leaves out and Full size, so in some styles two
+ * pictures do get one name. Some examples: `cap` alone in one optional
+ * group and `cap` alone in another; `red` + `cap-blue` and `red-cap` +
+ * `blue`; `sky-500` at Full size and `sky` at GitHub size, in a style that
+ * offers both; two picks in a group named `style`. An id ending in `-500`
+ * without such a twin is fine: with `sky-500` and `sea` as the backgrounds,
+ * the names are `...-sky-500.png`, `...-sky-500-500.png`, `...-sea.png` and
+ * `...-sea-500.png`.
  *
  * The search reads each name as the list of its hyphen-separated parts and
  * looks for two ways to spell one list, one pick at a time. So it never
