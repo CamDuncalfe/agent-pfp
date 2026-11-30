@@ -1,13 +1,14 @@
 /**
  * What Download saves: which sizes a style offers, how big the saved picture
- * is and what the file is called. The builder page reads its Size picker,
- * asks this module and saves the result.
+ * is and what the file is called. The builder page reads its Size picker and
+ * the picks of the picture on screen, asks this module and saves the result.
  *
  * The picture is put together once, at canvas size, by compositeLayers. A
  * smaller size is that finished picture scaled down with scaleDown.
  *
  * This module has no Node or browser dependencies.
  */
+import { addressGroups } from './address.js';
 import { scaleDown } from './scale.js';
 
 /**
@@ -76,23 +77,36 @@ export function sizePickerShown(canvas) {
 }
 
 /**
- * The file name of a download. Full size has no size in its name.
- * @param {string} styleId
+ * The file name of a download: `agent-pfp-<style id>-<picks>.png`. The
+ * picks are the id of each group's pick, joined by hyphens, for the groups
+ * the address lists and in its order (addressGroups in src/address.js), the
+ * background included. A group whose pick is None adds nothing, and a group
+ * with one choice is left out, as in the address. A size with a side, like
+ * GitHub, adds `-<side>` before `.png`. Full size has no size in its name.
+ * @param {import('./manifest.js').Manifest} manifest
+ * @param {import('./manifest.js').Selection} selection the picks the picture shows
  * @param {DownloadSize} size
  * @returns {string}
  */
-export function downloadFileName(styleId, size) {
-  return size.side === null ? `agent-pfp-${styleId}.png` : `agent-pfp-${styleId}-${size.side}.png`;
+export function downloadFileName(manifest, selection, size) {
+  const parts = [manifest.style];
+  for (const group of addressGroups(manifest)) {
+    const choice = selection[group.id] ?? null;
+    if (choice !== null) parts.push(choice);
+  }
+  if (size.side !== null) parts.push(String(size.side));
+  return `agent-pfp-${parts.join('-')}.png`;
 }
 
 /**
  * What one click on Download saves.
- * @param {{ style: string, canvas: { width: number, height: number } }} manifest
+ * @param {import('./manifest.js').Manifest} manifest
+ * @param {import('./manifest.js').Selection} selection the picks the picture shows
  * @param {unknown} pickedId the value of the Size picker
  * @returns {{ size: DownloadSize, width: number, height: number, fileName: string, scaled: boolean }}
  *   `scaled` is false when the saved picture is the canvas-size picture as it is
  */
-export function planDownload(manifest, pickedId) {
+export function planDownload(manifest, selection, pickedId) {
   const { canvas } = manifest;
   const size = chooseSize(canvas, pickedId);
   const width = size.side ?? canvas.width;
@@ -101,7 +115,7 @@ export function planDownload(manifest, pickedId) {
     size,
     width,
     height,
-    fileName: downloadFileName(manifest.style, size),
+    fileName: downloadFileName(manifest, selection, size),
     scaled: width !== canvas.width || height !== canvas.height,
   };
 }

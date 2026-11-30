@@ -292,7 +292,7 @@ function checkSeeThrough(manifest, usable) {
 export function checkDownloads(manifest, picture, selection, save = pictureToSave) {
   const issues = [];
   for (const size of sizesFor(manifest.canvas)) {
-    const plan = planDownload(manifest, size.id);
+    const plan = planDownload(manifest, selection, size.id);
     const saved = save(picture, plan);
     const where = `the ${size.label} download (${plan.fileName}) for ${describeSelection(selection)}`;
     if (!isRaster(saved) || saved.width !== plan.width || saved.height !== plan.height) {

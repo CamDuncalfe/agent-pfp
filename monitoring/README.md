@@ -7,7 +7,7 @@ Once an hour, from `us-east-1` or `eu-west-1` in turn, the check in [`__checks__
 1. Opens the site and follows it to the builder, which opens the alien style.
 2. Waits for the Download button, which turns on once the preview is painted, and checks that all 1024 x 1024 pixels of the preview canvas are covered by the layers.
 3. Clicks Randomize until a trait changes, up to 5 times, and waits for Download again.
-4. Picks GitHub (500 x 500), clicks Download and checks the file is `agent-pfp-alien-500.png`, over 50 KB, with 500 x 500 in its PNG header.
+4. Picks GitHub (500 x 500), clicks Download and checks the file is `agent-pfp-alien-<picks>-500.png`, where `<picks>` is the picks in the page's address joined by hyphens, over 50 KB, with 500 x 500 in its PNG header.
 5. Has the browser decode the whole file and checks it's a 500 x 500 picture with every pixel covered.
 
 A failed run, after Checkly's one retry, sends an email to the account owner. [`__checks__/builder.check.ts`](__checks__/builder.check.ts) points at that email channel by id, so the address isn't in this repository.

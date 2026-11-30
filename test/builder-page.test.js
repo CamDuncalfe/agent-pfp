@@ -161,7 +161,10 @@ test('the Size picker sits under the buttons, starts hidden and disabled, and is
 
 test('the page takes the sizes, the saved picture and the file name from src/download.js', async () => {
   const js = await read('builder.js');
-  assert.match(js, /planDownload\(manifest, pickedSize\(\)\)/);
+  // The name comes from the picks of the finished picture, which the render stores with it.
+  assert.match(js, /planDownload\(manifest, finishedSelection, pickedSize\(\)\)/);
+  assert.match(js, /setFinished\(picture, selection\);/);
+  assert.match(js, /finishedSelection = picture === null \? null : selection;/);
   assert.match(js, /pictureToSave\(finished, plan\)/);
   assert.match(js, /link\.download = plan\.fileName;/);
   // The page holds no size, no file name and no scaling of its own.
@@ -535,7 +538,7 @@ test('the preview and the download draw every picked layer, and only the thumbna
   assert.match(js, /const rasters = await Promise\.all\(layers\.map\(\(\{ option \}\) => layerCache\.get\(option\.src\)\)\);/);
   assert.match(
     js,
-    /const picture = compositeLayers\(width, height, rasters\);\n\s*putPicture\(previewEl, picture\);\n(?:\s*\/\/.*\n)?\s*putPicture\(miniCanvasEl, picture\);\n\s*miniHasPicture = true;\n\s*updateMiniPreview\(\);\n\s*setFinished\(picture\);/,
+    /const picture = compositeLayers\(width, height, rasters\);\n\s*putPicture\(previewEl, picture\);\n(?:\s*\/\/.*\n)?\s*putPicture\(miniCanvasEl, picture\);\n\s*miniHasPicture = true;\n\s*updateMiniPreview\(\);\n\s*setFinished\(picture, selection\);/,
   );
   assert.match(js, /if \(!plan\.scaled\) return previewEl;\n\s*const picture = pictureToSave\(finished, plan\);/);
   // The page never filters layers by over. That is drawThumbnail's job, in the worker.
@@ -624,7 +627,7 @@ test('a trait tab\'s thumbnails are asked for the first time it opens, and after
   assert.ok(layers !== -1 && layers < render.indexOf('requestThumbnails(selection);'));
   // A tab opened while a render loads waits for that render, which asks for its thumbnails.
   assert.match(render, /setFinished\(null\);\n[^\n]*\n\s*drawn = null;/);
-  assert.match(render, /setFinished\(picture\);\n\s*drawn = selection;/);
+  assert.match(render, /setFinished\(picture, selection\);\n\s*drawn = selection;/);
 });
 
 test('the page keeps the layers of the picture on screen up to its limit, and fetches each layer file once', async () => {

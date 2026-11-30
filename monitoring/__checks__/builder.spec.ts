@@ -51,7 +51,16 @@ test('a visitor builds an alien pfp and downloads it at GitHub size', async ({ p
   // Download at GitHub size and check the file is a 500 x 500 PNG.
   await page.getByLabel('GitHub (500 x 500)').check()
   const [file] = await Promise.all([page.waitForEvent('download'), download.click()])
-  expect(file.suggestedFilename()).toBe('agent-pfp-alien-500.png')
+  // The file is named after the picks, in the order the address lists them, and a None pick adds nothing.
+  // The page writes the address a moment after a pick, so the check waits for it.
+  const nameFromAddress = () => {
+    const picks = [...new URL(page.url()).searchParams]
+      .filter(([key, value]) => key !== 'style' && value !== '')
+      .map(([, value]) => value)
+    return `agent-pfp-alien-${picks.join('-')}-500.png`
+  }
+  expect(file.suggestedFilename()).toMatch(/^agent-pfp-alien-.+-500\.png$/)
+  await expect.poll(nameFromAddress).toBe(file.suggestedFilename())
   const chunks: Buffer[] = []
   for await (const chunk of await file.createReadStream()) chunks.push(chunk as Buffer)
   const bytes = Buffer.concat(chunks)
