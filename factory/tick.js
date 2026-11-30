@@ -25,6 +25,7 @@ import {
   agentArgs,
   branchFor,
   candidates,
+  checkCalls,
   ciState,
   fillPrompt,
   fixRoundText,
@@ -180,9 +181,8 @@ async function inspect(worktree, before) {
   const files = (await must('git', ['diff', '--name-only', 'origin/main...HEAD'], { cwd: worktree })).split('\n').filter(Boolean);
   const guarded = guardedFiles(files);
   if (guarded.length) return { problem: `The change touches files the agent may not change: ${guarded.join(', ')}.` };
-  for (const script of [['test'], ['run', 'check']]) {
-    const result = await run('npm', script, { cwd: worktree, timeout: LIMITS.checkMs });
-    const name = `npm ${script.join(' ')}`;
+  for (const { name, command, args, options } of checkCalls(worktree)) {
+    const result = await run(command, args, options);
     if (result.code !== 0) {
       await log(`${name} failed.`);
       return { problem: `\`${name}\` failed.`, output: (result.stdout + result.stderr).slice(-6000), failedCheck: name };

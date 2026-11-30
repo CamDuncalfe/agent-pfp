@@ -486,6 +486,21 @@ export function carryRunError(previous, current) {
 }
 
 /**
+ * The runner's own checks on the agent's commit, in the order they run. Each
+ * is an npm script with the time limit of LIMITS.checkMs.
+ * @param {string} worktree
+ * @returns {{ name: string, command: string, args: string[], options: { cwd: string, timeout: number } }[]}
+ */
+export function checkCalls(worktree, limits = LIMITS) {
+  return [['test'], ['run', 'check']].map((args) => ({
+    name: `npm ${args.join(' ')}`,
+    command: 'npm',
+    args,
+    options: { cwd: worktree, timeout: limits.checkMs },
+  }));
+}
+
+/**
  * How the runner calls qodo on each poll: the command, its arguments and a
  * timeout of LIMITS.qodoMs, far shorter than the default for other commands.
  * @param {string} command the qodo command, `qodo` unless FACTORY_QODO names another

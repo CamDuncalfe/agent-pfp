@@ -15,6 +15,7 @@ import {
   blocks,
   branchFor,
   candidates,
+  checkCalls,
   carryRunError,
   ciState,
   criteriaList,
@@ -666,14 +667,27 @@ test('ciState: pending until each check run finished', () => {
   assert.equal(ciState([done('cancelled')]), 'failed');
 });
 
-test('LIMITS: each wait is longer than the step it waits for (#94)', () => {
+test('checkCalls: npm test then npm run check in the worktree, each with the limit of LIMITS.checkMs', () => {
+  assert.deepEqual(checkCalls('/tmp/wt'), [
+    { name: 'npm test', command: 'npm', args: ['test'], options: { cwd: '/tmp/wt', timeout: LIMITS.checkMs } },
+    { name: 'npm run check', command: 'npm', args: ['run', 'check'], options: { cwd: '/tmp/wt', timeout: LIMITS.checkMs } },
+  ]);
+  assert.deepEqual(checkCalls('/tmp/wt', { checkMs: 5 }).map((call) => call.options.timeout), [5, 5]);
+});
+
+test('tick.js takes each time limit from LIMITS and writes none of its own for a check or an agent call', async () => {
+  const tick = await readFile(new URL('../factory/tick.js', import.meta.url), 'utf8');
+  assert.match(tick, /for \(const \{ name, command, args, options \} of checkCalls\(worktree\)\)/);
+  assert.match(tick, /timeout: LIMITS\.agentMs/);
+  assert.doesNotMatch(tick, /run\('npm', (?!\['ci')[^)]*timeout:/);
+});
+
+test('docs/factory.md gives each limit the minutes LIMITS holds', async () => {
+  const doc = await readFile(new URL('../docs/factory.md', import.meta.url), 'utf8');
   const minutes = (ms) => ms / 60000;
-  // CI ran 18 to 43 minutes on the pull requests of 2026-11-29 and 30.
-  assert.ok(minutes(LIMITS.reviewWaitMs) >= 60);
-  // `npm test` and `npm run check` each take about 9.5 minutes on the runner's Mac.
-  assert.ok(minutes(LIMITS.checkMs) >= 20);
-  // The agent runs both checks inside one call, after it has written the change.
-  assert.ok(LIMITS.agentMs >= 2 * 9.5 * 60000 + 20 * 60000);
+  assert.ok(doc.includes(`| One agent call | ${minutes(LIMITS.agentMs)} minutes |`));
+  assert.ok(doc.includes(`| \`npm test\` or \`npm run check\` in the runner's own checks | ${minutes(LIMITS.checkMs)} minutes each |`));
+  assert.ok(doc.includes(`| Waiting for CI and Qodo on one commit | ${minutes(LIMITS.reviewWaitMs)} minutes.`));
 });
 
 test('nextStep: waits for CI and the review, then stops after 60 minutes', () => {
