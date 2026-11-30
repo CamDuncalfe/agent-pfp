@@ -148,12 +148,21 @@ const readLayerFile = (url) => layerFiles.get(url);
 let finished = null;
 
 /**
+ * The picks the finished picture shows, which name the downloaded file. It
+ * is null whenever `finished` is.
+ * @type {import('../src/manifest.js').Selection | null}
+ */
+let finishedSelection = null;
+
+/**
  * Download, Copy link and the Size picker are enabled together, while a
  * finished picture is on screen.
  * @param {import('../src/composite.js').Raster | null} picture
+ * @param {import('../src/manifest.js').Selection | null} [selection] the picks it shows
  */
-function setFinished(picture) {
+function setFinished(picture, selection = null) {
   finished = picture;
+  finishedSelection = picture === null ? null : selection;
   downloadEl.disabled = picture === null;
   sizeEl.disabled = picture === null;
   copyLinkEl.disabled = picture === null;
@@ -654,7 +663,7 @@ function createRenderer(manifest, baseUrl, isOnScreen) {
       putPicture(miniCanvasEl, picture);
       miniHasPicture = true;
       updateMiniPreview();
-      setFinished(picture);
+      setFinished(picture, selection);
       drawn = selection;
       if (settle) replay(stageCardEl, 'settle');
       setStatus('');
@@ -720,9 +729,9 @@ function canvasToSave(plan) {
 }
 
 function download(manifest) {
-  if (!finished) return;
+  if (!finished || !finishedSelection) return;
   const failed = () => setStatus('Could not make the PNG file.', true);
-  const plan = planDownload(manifest, pickedSize());
+  const plan = planDownload(manifest, finishedSelection, pickedSize());
   try {
     canvasToSave(plan).toBlob((blob) => {
       if (!blob) {

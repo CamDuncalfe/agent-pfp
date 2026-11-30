@@ -500,8 +500,9 @@ test('on a canvas big enough for the GitHub size, each combination is also check
   });
   assert.deepEqual(issues, []);
   assert.deepEqual(seen.map(({ plan }) => [plan.fileName, plan.width, plan.height, plan.scaled]), [
-    ['agent-pfp-big.png', 520, 520, false],
-    ['agent-pfp-big-500.png', 500, 500, true],
+    // The background has one choice, so only the face is in the name.
+    ['agent-pfp-big-red.png', 520, 520, false],
+    ['agent-pfp-big-red-500.png', 500, 500, true],
   ]);
   const small = seen[1].saved;
   const colours = new Set();
@@ -529,7 +530,7 @@ test('a download of the wrong size is reported with the file it would save', asy
   const selection = { background: 'split', face: 'blue' };
   const issues = checkDownloads(manifest, picture, selection, (raster, plan) => (plan.scaled ? createRaster(499, 500) : raster));
   assert.deepEqual(issues.map(({ kind, size }) => [kind, size]), [['download', 'github']]);
-  assert.match(issues[0].message, /GitHub \(500 x 500\) download \(agent-pfp-big-500\.png\) .* is 499x500, not 500x500/);
+  assert.match(issues[0].message, /GitHub \(500 x 500\) download \(agent-pfp-big-blue-500\.png\) .* is 499x500, not 500x500/);
   assert.deepEqual(issues[0].selection, selection);
   assert.match(checkDownloads(manifest, picture, selection, () => null)[0].message, /is not a picture, not 520x520/);
 });

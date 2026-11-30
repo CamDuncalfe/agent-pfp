@@ -8,6 +8,8 @@
  * the command line tools share it.
  */
 
+import { downloadNameClash } from './download.js';
+
 export const MANIFEST_VERSION = 1;
 
 export const EDGES = Object.freeze(['top', 'right', 'bottom', 'left']);
@@ -207,6 +209,17 @@ export function validateManifest(manifest) {
     validateOptions(group, where, errors);
     if (idOk) earlier.add(group.id);
   });
+
+  if (errors.length === 0) {
+    const clash = downloadNameClash(manifest);
+    if (clash) {
+      const describe = ({ selection, size }) =>
+        [...Object.entries(selection).map(([group, choice]) => `${group}=${choice ?? 'None'}`), size.label].join(', ');
+      errors.push(
+        `two different pictures get the download name "${clash.name}": ${describe(clash.first)} and ${describe(clash.second)}`,
+      );
+    }
+  }
 
   return { ok: errors.length === 0, errors };
 }

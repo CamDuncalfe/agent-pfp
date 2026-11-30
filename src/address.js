@@ -30,7 +30,9 @@ export const LINK_COPIED_MS = 2000;
  * The groups whose pick goes in the address, in manifest order: each group
  * with tiles, the background included. A group with one choice has nothing
  * to pick, and a group with the id "style" would clash with the style's
- * parameter, so neither goes in.
+ * parameter, so neither goes in. validateManifest rejects a group named
+ * "style" that has something to pick (downloadNameClash in src/download.js),
+ * so only a one-choice "style" group is ever left out this way.
  * @param {Manifest} manifest
  * @returns {Group[]}
  */

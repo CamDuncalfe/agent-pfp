@@ -1,13 +1,15 @@
 /**
  * What Download saves: which sizes a style offers, how big the saved picture
- * is and what the file is called. The builder page reads its Size picker,
- * asks this module and saves the result.
+ * is and what the file is called. The builder page reads its Size picker and
+ * the picks of the picture on screen, asks this module and saves the result.
  *
  * The picture is put together once, at canvas size, by compositeLayers. A
  * smaller size is that finished picture scaled down with scaleDown.
  *
  * This module has no Node or browser dependencies.
  */
+import { addressGroups } from './address.js';
+import { groupChoices } from './manifest.js';
 import { scaleDown } from './scale.js';
 
 /**
@@ -76,23 +78,125 @@ export function sizePickerShown(canvas) {
 }
 
 /**
- * The file name of a download. Full size has no size in its name.
- * @param {string} styleId
+ * The file name of a download: `agent-pfp-<style id>-<picks>.png`. The
+ * picks are the id of each group's pick, joined by hyphens, for the groups
+ * the address lists and in its order (addressGroups in src/address.js), the
+ * background included. A group whose pick is None adds nothing, and a group
+ * with one choice is left out, as in the address. A size with a side, like
+ * GitHub, adds `-<side>` before `.png`. Full size has no size in its name.
+ * @param {import('./manifest.js').Manifest} manifest
+ * @param {import('./manifest.js').Selection} selection the picks the picture shows
  * @param {DownloadSize} size
  * @returns {string}
  */
-export function downloadFileName(styleId, size) {
-  return size.side === null ? `agent-pfp-${styleId}.png` : `agent-pfp-${styleId}-${size.side}.png`;
+export function downloadFileName(manifest, selection, size) {
+  const parts = [manifest.style];
+  for (const group of addressGroups(manifest)) {
+    const choice = selection[group.id] ?? null;
+    if (choice !== null) parts.push(choice);
+  }
+  if (size.side !== null) parts.push(String(size.side));
+  return `agent-pfp-${parts.join('-')}.png`;
+}
+
+/**
+ * Two different pictures of a style that downloadFileName gives one name,
+ * or null when each picture, at each size the style offers, has a name of
+ * its own. validateManifest rejects a style when this finds two such
+ * pictures, and only then.
+ *
+ * The name runs the picks together with hyphens and leaves out a None pick,
+ * a group the address leaves out and Full size, so in some styles two
+ * pictures do get one name. Some examples: `cap` alone in one optional
+ * group and `cap` alone in another; `red` + `cap-blue` and `red-cap` +
+ * `blue`; `sky-500` at Full size and `sky` at GitHub size, in a style that
+ * offers both; two picks in a group named `style`. An id ending in `-500`
+ * without such a twin is fine: with `sky-500` and `sea` as the backgrounds,
+ * the names are `...-sky-500.png`, `...-sky-500-500.png`, `...-sea.png` and
+ * `...-sea-500.png`.
+ *
+ * The search reads each name as the list of its hyphen-separated parts and
+ * looks for two ways to spell one list, one pick at a time. So it never
+ * walks every combination.
+ * @param {import('./manifest.js').Manifest} manifest a manifest that is valid otherwise
+ * @returns {{ name: string, first: { selection: import('./manifest.js').Selection, size: DownloadSize },
+ *   second: { selection: import('./manifest.js').Selection, size: DownloadSize } } | null}
+ */
+export function downloadNameClash(manifest) {
+  const named = new Set(addressGroups(manifest));
+  // One slot per group in manifest order, then the size. Each choice has the
+  // parts it adds to the name, none for a choice the name leaves out.
+  const slots = manifest.groups.map((group) =>
+    groupChoices(group).map((choice) => ({
+      choice,
+      parts: choice === null || !named.has(group) ? [] : choice.split('-'),
+    })),
+  );
+  slots.push(sizesFor(manifest.canvas).map((size) => ({ choice: size, parts: size.side === null ? [] : String(size.side).split('-') })));
+  const n = slots.length;
+  const isPrefix = (short, long) => short.length <= long.length && short.every((part, i) => part === long[i]);
+
+  // Two spellings, A and B, have used slots a and b. `rest` is what the one
+  // that is ahead has written past the other. Search for both reaching the
+  // end with nothing left over. A state that cannot get there is kept in `dead`.
+  const dead = new Set();
+  function search(a, b, rest, aheadIsA) {
+    if (a === n && b === n && rest.length === 0) return [];
+    const key = JSON.stringify([a, b, rest, aheadIsA]);
+    if (dead.has(key)) return null;
+    dead.add(key);
+    // With nothing left over either spelling may take its next pick.
+    // Otherwise the one behind does.
+    const movers = rest.length === 0 ? [true, false] : [!aheadIsA];
+    for (const movesA of movers) {
+      const slot = movesA ? a : b;
+      if (slot === n) continue;
+      for (const option of slots[slot]) {
+        let next;
+        if (rest.length === 0) next = [option.parts, movesA];
+        else if (isPrefix(option.parts, rest)) next = [rest.slice(option.parts.length), aheadIsA];
+        else if (isPrefix(rest, option.parts)) next = [option.parts.slice(rest.length), movesA];
+        else continue;
+        const path = search(movesA ? a + 1 : a, movesA ? b : b + 1, next[0], next[1]);
+        if (path) return [{ movesA, slot, choice: option.choice }, ...path];
+      }
+    }
+    return null;
+  }
+
+  // The two pictures make the same picks up to some slot, where they part.
+  for (let k = 0; k < n; k += 1) {
+    for (const longer of slots[k]) {
+      for (const shorter of slots[k]) {
+        if (longer === shorter || !isPrefix(shorter.parts, longer.parts)) continue;
+        const path = search(k + 1, k + 1, longer.parts.slice(shorter.parts.length), true);
+        if (!path) continue;
+        const first = slots.map((options) => options[0].choice);
+        const second = [...first];
+        first[k] = longer.choice;
+        second[k] = shorter.choice;
+        for (const step of path) (step.movesA ? first : second)[step.slot] = step.choice;
+        const picture = (choices) => ({
+          selection: Object.fromEntries(manifest.groups.map((group, i) => [group.id, choices[i]])),
+          size: choices[n - 1],
+        });
+        const one = picture(first);
+        return { name: downloadFileName(manifest, one.selection, one.size), first: one, second: picture(second) };
+      }
+    }
+  }
+  return null;
 }
 
 /**
  * What one click on Download saves.
- * @param {{ style: string, canvas: { width: number, height: number } }} manifest
+ * @param {import('./manifest.js').Manifest} manifest
+ * @param {import('./manifest.js').Selection} selection the picks the picture shows
  * @param {unknown} pickedId the value of the Size picker
  * @returns {{ size: DownloadSize, width: number, height: number, fileName: string, scaled: boolean }}
  *   `scaled` is false when the saved picture is the canvas-size picture as it is
  */
-export function planDownload(manifest, pickedId) {
+export function planDownload(manifest, selection, pickedId) {
   const { canvas } = manifest;
   const size = chooseSize(canvas, pickedId);
   const width = size.side ?? canvas.width;
@@ -101,7 +205,7 @@ export function planDownload(manifest, pickedId) {
     size,
     width,
     height,
-    fileName: downloadFileName(manifest.style, size),
+    fileName: downloadFileName(manifest, selection, size),
     scaled: width !== canvas.width || height !== canvas.height,
   };
 }
