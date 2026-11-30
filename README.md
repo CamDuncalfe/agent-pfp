@@ -41,7 +41,7 @@ You need Node 22 or newer.
 ```sh
 npm ci
 npm test         # every test in test/, the render check on each style included, about 11 minutes
-npm run check    # the render check on each style in styles/index.json and fixtures/index.json, about 10 minutes
+npm run check    # the render check on each style in styles/index.json and fixtures/index.json, about 9.5 minutes
 npm start        # builder page at http://127.0.0.1:4173/web/
 npm run check:broken  # breaks the fixture styles on purpose and shows the render check catches each copy
 npm run opening  # lists what the page downloads when it opens, and fails over 2.5 MB

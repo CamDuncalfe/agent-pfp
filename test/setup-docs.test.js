@@ -25,7 +25,7 @@ test('the README\'s Run it block says what npm test and npm run check run and ho
   const block = /```sh\n([\s\S]*?)```/.exec(runIt)[1];
   const line = (script) => block.split('\n').find((text) => text.startsWith(`${script} `));
   assert.match(line('npm test'), /every test in test\/, the render check on each style included, about \d+ minutes/);
-  assert.match(line('npm run check'), /render check on each style in styles\/index\.json and fixtures\/index\.json, about \d+ minutes/);
+  assert.match(line('npm run check'), /render check on each style in styles\/index\.json and fixtures\/index\.json, about \d+(?:\.\d+)? minutes/);
   assert.doesNotMatch(block, /npm run tiles/);
   // The text under the block says where the time goes and what npm run check adds.
   assert.match(runIt, /`test\/styles\.test\.js` runs the render check on each style in `styles\/index\.json` and `fixtures\/index\.json`/);
