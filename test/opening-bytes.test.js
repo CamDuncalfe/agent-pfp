@@ -35,6 +35,16 @@ test('opening the page on the alien with no tab clicked downloads under 2.5 MB f
   }
 });
 
+test('the README gives the numbers npm run opening prints, rounded to a tenth of a MB', async () => {
+  const { files, total } = await openingFiles(repo);
+  const readme = await readFile(join(repo, 'README.md'), 'utf8');
+  const said = [...readme.matchAll(/downloads about ([\d.]+) MB in (\d+) files from the site/g)];
+  assert.equal(said.length, 1, 'the README gives the numbers once');
+  const [, megabytes, count] = said[0];
+  assert.equal(Number(count), files.length, `npm run opening lists ${files.length} files`);
+  assert.equal(megabytes, (total / 1_000_000).toFixed(1), `npm run opening counts ${total} bytes`);
+});
+
 test('a style without a tile picture counts its manifest and opening layers, and a missing file stops the measure', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'agent-pfp-opening-'));
   t.after(() => rm(root, { recursive: true, force: true }));
