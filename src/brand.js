@@ -13,7 +13,9 @@
  * lines shareTags('web/') in src/share.js writes, and test/share.test.js fails
  * when they differ. After a change here, paste those lines into the page.
  * The line at the foot of the page works the same way: the page holds the
- * paragraph footerParagraph() writes as text, and a test checks it.
+ * paragraph footerParagraph() writes as text, and a test checks it. So does
+ * the page's <title>: it holds pageTitle(NAME) as text, so a fetch of the page
+ * shows the name, and test/builder-page.test.js fails when they differ.
  *
  * This module has no Node or browser dependencies.
  */

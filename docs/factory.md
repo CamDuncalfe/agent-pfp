@@ -57,9 +57,19 @@ The runner still checks after the agent's commit that nothing in `factory/` or `
 
 ## Setup on a Mac
 
-You need Node 22 or newer, `git` with push access to the repository, the GitHub CLI signed in as the repository owner, Claude Code signed in, and the Qodo command line (`qodo`) signed in.
+You need Node 22 or newer, `git`, an SSH key that the repository owner's GitHub account has, and three command line tools, each signed in: the GitHub CLI (`gh`) as the repository owner, Claude Code (`claude`) and the Qodo command line (`qodo`).
 
-1. Make the labels once:
+1. Install each tool from its install page, sign it in and check it. The factory runs on gh 2.93.0, Claude Code 2.1.322 and qodo 2.7.0 today, and `gh --version`, `claude --version` and `qodo --version` print the version you have.
+
+   | Tool | Install page | Sign in | Check |
+   | --- | --- | --- | --- |
+   | `gh` | https://cli.github.com | `gh auth login` | `gh auth status` |
+   | Claude Code | https://code.claude.com/docs/en/setup | `claude auth login` | `claude auth status` |
+   | `qodo` | https://docs.qodo.ai/agentic-toolbox/cli | `qodo login` | `qodo whoami` |
+
+   Each check names the account it is signed in as. Sign `gh` in as the repository owner: the runner only takes a ticket the owner opened and labelled, and it adds labels, comments and opens pull requests as that account.
+
+2. Make the labels once:
 
    ```sh
    gh label create ready-for-agent --description "The agent takes this ticket"
@@ -68,11 +78,15 @@ You need Node 22 or newer, `git` with push access to the repository, the GitHub 
    gh label create agent-needs-help --description "The agent run stopped"
    ```
 
-2. Clone the repository into a folder that only the runner uses, and leave it on `main`. `tick.sh` pulls `main` before each run, so the runner is the version that went through review.
+3. Clone the repository into a folder that only the runner uses, and leave it on `main`. `tick.sh` pulls `main` before each run, so the runner is the version that went through review. The runner pushes each branch with `git push origin`, and its clone pushes over SSH, so clone it from the SSH address, `git clone git@github.com:CamDuncalfe/agent-pfp.git`. The push needs an SSH key on this Mac that the repository owner's GitHub account has. `ssh -T git@github.com` names the account the key belongs to.
 
-3. Try it: `factory/tick.sh --dry-run` prints the ticket a run would take. A dry run changes nothing on GitHub, doesn't pull and writes no log.
+4. Try it: `factory/tick.sh --dry-run` prints the ticket a run would take. A dry run changes nothing on GitHub, doesn't pull and writes no log. It needs `gh` signed in. It asks `gh repo view` for the repository, and `gh` reads it from the clone's `origin`. When `gh` isn't signed in, the dry run prints a line like this and exits with 1:
 
-4. Save this as `~/Library/LaunchAgents/agent-pfp.factory.plist` with your own paths, then load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/agent-pfp.factory.plist`:
+   ```
+   2026-11-30T09:00:00.000Z The run failed: gh repo view --json nameWithOwner,owner failed: To get started with GitHub CLI, please run:  gh auth login
+   ```
+
+5. Save this as `~/Library/LaunchAgents/agent-pfp.factory.plist` with your own paths, then load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/agent-pfp.factory.plist`:
 
    ```xml
    <?xml version="1.0" encoding="UTF-8"?>
