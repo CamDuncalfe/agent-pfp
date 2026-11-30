@@ -15,10 +15,12 @@ export const LABELS = Object.freeze({
 export const LIMITS = Object.freeze({
   /** Fix rounds the agent gets after the first pull request. */
   fixRounds: 2,
-  /** How long the runner waits for CI and Qodo's review of one commit. */
-  reviewWaitMs: 15 * 60 * 1000,
-  /** How long one agent call may take. */
-  agentMs: 20 * 60 * 1000,
+  /** How long the runner waits for CI and Qodo's review of one commit. CI takes 18 to 43 minutes on a pull request (#94). */
+  reviewWaitMs: 60 * 60 * 1000,
+  /** How long one agent call may take. The agent runs `npm test` and `npm run check` itself, about 9.5 minutes each. */
+  agentMs: 45 * 60 * 1000,
+  /** How long `npm test` or `npm run check` may take in the runner's own checks. */
+  checkMs: 25 * 60 * 1000,
   pollMs: 30 * 1000,
   /** How long one read of Qodo's review run may take. */
   qodoMs: 30 * 1000,

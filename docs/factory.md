@@ -38,8 +38,9 @@ To send a ticket through again, fix what the comment names, delete the branch wh
 | Tickets per run | 1 |
 | Runs at once | 1. The run holds a lock on a file through `lockf`, and macOS gives that lock back when the run ends, also when it was cut off. |
 | Fix rounds after the first pull request | 2. A check that fails before the pull request also uses one. |
-| One agent call | 20 minutes |
-| Waiting for CI and Qodo on one commit | 15 minutes. CI or a review run that doesn't finish in that time stops the run, and while the review run isn't complete the comment names the last qodo error. A review run that ended without completing stops the run before then. |
+| One agent call | 45 minutes |
+| `npm test` or `npm run check` in the runner's own checks | 25 minutes each |
+| Waiting for CI and Qodo on one commit | 60 minutes. CI or a review run that doesn't finish in that time stops the run, and while the review run isn't complete the comment names the last qodo error. A review run that ended without completing stops the run before then. |
 | One qodo read of the review run | 30 seconds |
 
 A run that hits a limit ends with `agent-needs-help`. So does a High or Medium finding still open after the last round, a failed check after the last round, an agent that finishes without a commit, and a branch that is on GitHub already.

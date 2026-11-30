@@ -181,7 +181,7 @@ async function inspect(worktree, before) {
   const guarded = guardedFiles(files);
   if (guarded.length) return { problem: `The change touches files the agent may not change: ${guarded.join(', ')}.` };
   for (const script of [['test'], ['run', 'check']]) {
-    const result = await run('npm', script, { cwd: worktree, timeout: 10 * 60 * 1000 });
+    const result = await run('npm', script, { cwd: worktree, timeout: LIMITS.checkMs });
     const name = `npm ${script.join(' ')}`;
     if (result.code !== 0) {
       await log(`${name} failed.`);

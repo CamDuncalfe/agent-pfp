@@ -666,14 +666,24 @@ test('ciState: pending until each check run finished', () => {
   assert.equal(ciState([done('cancelled')]), 'failed');
 });
 
-test('nextStep: waits for CI and the review, then stops after 15 minutes', () => {
+test('LIMITS: each wait is longer than the step it waits for (#94)', () => {
+  const minutes = (ms) => ms / 60000;
+  // CI ran 18 to 43 minutes on the pull requests of 2026-11-29 and 30.
+  assert.ok(minutes(LIMITS.reviewWaitMs) >= 60);
+  // `npm test` and `npm run check` each take about 9.5 minutes on the runner's Mac.
+  assert.ok(minutes(LIMITS.checkMs) >= 20);
+  // The agent runs both checks inside one call, after it has written the change.
+  assert.ok(LIMITS.agentMs >= 2 * 9.5 * 60000 + 20 * 60000);
+});
+
+test('nextStep: waits for CI and the review, then stops after 60 minutes', () => {
   const clean = { blocking: [] };
   assert.deepEqual(nextStep({ ci: 'pending', review: null, round: 0, waitedMs: 0 }), { step: 'wait' });
   assert.deepEqual(nextStep({ ci: 'passed', review: null, round: 0, waitedMs: 60000 }), { step: 'wait' });
   assert.deepEqual(nextStep({ ci: 'pending', review: clean, round: 0, waitedMs: 60000 }), { step: 'wait' });
   const late = nextStep({ ci: 'passed', review: null, run: { complete: true, error: null }, round: 0, waitedMs: LIMITS.reviewWaitMs });
   assert.equal(late.step, 'help');
-  assert.equal(late.reason, "Qodo's review comment did not name the newest commit within 15 minutes.");
+  assert.equal(late.reason, "Qodo's review comment did not name the newest commit within 60 minutes.");
   assert.match(nextStep({ ci: 'pending', review: clean, round: 0, waitedMs: LIMITS.reviewWaitMs }).reason, /CI did not finish/);
 });
 
@@ -748,13 +758,13 @@ test('reviewFor: a comment that names the head does not count while the run on t
   assert.equal(reviewFor(comments, SHA_B, reviewRunState(qodoRead({ commit_sha: SHA_B }), SHA_B)), null);
 });
 
-test('nextStep: a review run that never completes stops after the same 15 minutes, with the last qodo error', () => {
+test('nextStep: a review run that never completes stops after the same 60 minutes, with the last qodo error', () => {
   const started = { complete: false, error: null };
   assert.deepEqual(nextStep({ ci: 'passed', review: null, run: started, round: 0, waitedMs: LIMITS.reviewWaitMs - 1 }), { step: 'wait' });
   const late = nextStep({ ci: 'passed', review: null, run: started, round: 0, waitedMs: LIMITS.reviewWaitMs });
-  assert.deepEqual(late, { step: 'help', reason: "Qodo's review run on the newest commit did not complete within 15 minutes." });
+  assert.deepEqual(late, { step: 'help', reason: "Qodo's review run on the newest commit did not complete within 60 minutes." });
   const failing = nextStep({ ci: 'passed', review: null, run: { complete: false, error: 'spawn qodo ENOENT' }, round: 0, waitedMs: LIMITS.reviewWaitMs });
-  assert.equal(failing.reason, "Qodo's review run on the newest commit did not complete within 15 minutes. The last qodo error: spawn qodo ENOENT");
+  assert.equal(failing.reason, "Qodo's review run on the newest commit did not complete within 60 minutes. The last qodo error: spawn qodo ENOENT");
   // CI that hasn't finished is named first.
   assert.match(nextStep({ ci: 'pending', review: null, run: started, round: 0, waitedMs: LIMITS.reviewWaitMs }).reason, /^CI did not finish/);
 });
@@ -763,16 +773,16 @@ test('nextStep: when CI is named first, the stop reason still has the last qodo 
   const failing = { complete: false, error: 'spawn qodo ENOENT', ended: null };
   assert.equal(
     nextStep({ ci: 'pending', review: null, run: failing, round: 0, waitedMs: LIMITS.reviewWaitMs }).reason,
-    'CI did not finish within 15 minutes. The last qodo error: spawn qodo ENOENT',
+    'CI did not finish within 60 minutes. The last qodo error: spawn qodo ENOENT',
   );
   // An error from before the run completed is not named once it is complete.
   const done = { complete: true, error: 'spawn qodo ENOENT', ended: null };
-  assert.equal(nextStep({ ci: 'pending', review: null, run: done, round: 0, waitedMs: LIMITS.reviewWaitMs }).reason, 'CI did not finish within 15 minutes.');
+  assert.equal(nextStep({ ci: 'pending', review: null, run: done, round: 0, waitedMs: LIMITS.reviewWaitMs }).reason, 'CI did not finish within 60 minutes.');
   // Through reviewPoll: a failed read, then CI still pending when time runs out.
   const down = { code: 1, stdout: '{"error":{"code":"MT-UPSTREAM-DOWN"}}', stderr: '' };
   const first = reviewPoll({ previous: null, lastLogged: null, result: down, comments: [], head: SHA_A, ci: 'pending', round: 0, waitedMs: 0 });
   const late = reviewPoll({ previous: first.run, lastLogged: first.lastLogged, result: qodoRead({ status: 'started', review_complete: false }), comments: [], head: SHA_A, ci: 'pending', round: 0, waitedMs: LIMITS.reviewWaitMs });
-  assert.equal(late.next.reason, 'CI did not finish within 15 minutes. The last qodo error: {"error":{"code":"MT-UPSTREAM-DOWN"}}');
+  assert.equal(late.next.reason, 'CI did not finish within 60 minutes. The last qodo error: {"error":{"code":"MT-UPSTREAM-DOWN"}}');
 });
 
 test('reviewRunState: a run on the head that Qodo documents as ended without completing reports its status', () => {
@@ -799,12 +809,12 @@ test('nextStep: a run on the head that ended without completing stops the wait a
   }
   // Failed CI is still named first.
   assert.equal(nextStep({ ci: 'failed', review: null, run: { complete: false, error: null, ended: 'failed' }, round: 0, waitedMs: 0 }).reason, 'CI failed on the pull request.');
-  // started and an unknown status keep waiting inside the 15 minutes, then stop as before.
+  // started and an unknown status keep waiting inside the 60 minutes, then stop as before.
   for (const status of ['started', 'queued']) {
     const early = reviewPoll({ previous: null, lastLogged: null, result: qodoRead({ status, review_complete: false }), comments, head: SHA_A, ci: 'passed', round: 0, waitedMs: LIMITS.reviewWaitMs - 1 });
     assert.deepEqual(early.next, { step: 'wait' });
     const late = reviewPoll({ previous: early.run, lastLogged: null, result: qodoRead({ status, review_complete: false }), comments, head: SHA_A, ci: 'passed', round: 0, waitedMs: LIMITS.reviewWaitMs });
-    assert.deepEqual(late.next, { step: 'help', reason: "Qodo's review run on the newest commit did not complete within 15 minutes." });
+    assert.deepEqual(late.next, { step: 'help', reason: "Qodo's review run on the newest commit did not complete within 60 minutes." });
   }
   // A later read that no longer shows the ended run doesn't keep the old status.
   assert.equal(carryRunError({ complete: false, error: null, ended: 'failed' }, { complete: false, error: null, ended: null }).ended, null);
@@ -821,7 +831,7 @@ test('carryRunError: a failed read followed by reads that work keeps its error f
   assert.deepEqual(state, { complete: false, error: '{"error":{"code":"MT-UPSTREAM-DOWN"}}', ended: null });
   assert.equal(
     nextStep({ ci: 'passed', review: null, run: state, round: 0, waitedMs: LIMITS.reviewWaitMs }).reason,
-    'Qodo\'s review run on the newest commit did not complete within 15 minutes. The last qodo error: {"error":{"code":"MT-UPSTREAM-DOWN"}}',
+    'Qodo\'s review run on the newest commit did not complete within 60 minutes. The last qodo error: {"error":{"code":"MT-UPSTREAM-DOWN"}}',
   );
   // A newer error replaces the older one, and a complete run is complete whatever failed before.
   assert.equal(carryRunError(state, { complete: false, error: 'qodo did not answer in time.' }).error, 'qodo did not answer in time.');
@@ -867,7 +877,7 @@ test('reviewPoll: one wait through an outage logs each qodo error once, keeps it
   const late = reviewPoll({ previous: { complete: false, error }, lastLogged: null, result: started, comments, head: SHA_A, ci: 'passed', round: 0, waitedMs: LIMITS.reviewWaitMs });
   assert.equal(late.logError, null);
   assert.equal(late.review, null);
-  assert.deepEqual(late.next, { step: 'help', reason: `Qodo's review run on the newest commit did not complete within 15 minutes. The last qodo error: ${error}` });
+  assert.deepEqual(late.next, { step: 'help', reason: `Qodo's review run on the newest commit did not complete within 60 minutes. The last qodo error: ${error}` });
 });
 
 test('nextStep: failed CI stops the run, a clean review ends it', () => {
