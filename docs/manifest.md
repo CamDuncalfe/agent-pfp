@@ -32,6 +32,15 @@ Two groups that are not base groups may only share pixels when the later one lis
 
 The builder uses `over` for its thumbnails too. A thumbnail of a group's option draws the picked layers of each other group except the groups whose `over` lists it. With `"over": ["eyes"]` on Headwear, each Eyes thumbnail shows the eyes with no hat. The preview and the downloaded picture draw every picked layer.
 
+## Download names
+
+Download names a file `agent-pfp-<style id>-<picks>.png`. The picks are the ids of the picked options, joined by hyphens in the order the address lists the groups. A None pick and a group with one choice add nothing. The GitHub size adds `-500`. `validateManifest` rejects a style in which two different pictures would get the same name, so a style that is valid gives each picture a name of its own. These styles get rejected:
+
+- Two optional groups that each have an option with the same id, because the first one alone and the second one alone give the same name.
+- Option ids that read two ways once they are joined, like `red` and `red-cap` in one group and `cap-blue` and `blue` in the next.
+- A last pick that ends in `-500` in a style that offers the GitHub size.
+- A group with the id `style` that has something to pick. The address has no room for it, so the name leaves it out too.
+
 ## Options
 
 | Field | Type | Meaning |

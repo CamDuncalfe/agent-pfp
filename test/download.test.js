@@ -13,12 +13,14 @@ import {
   GITHUB_SIZE,
   chooseSize,
   downloadFileName,
+  downloadNameClash,
   pictureToSave,
   planDownload,
   sizePicker,
   sizePickerShown,
   sizesFor,
 } from '../src/download.js';
+import { validateManifest } from '../src/manifest.js';
 import { readPng, writePng } from '../src/png.js';
 
 const fixture = async (name) =>
@@ -199,9 +201,99 @@ test("a group with one choice, like the bear's Character, stays out of the name 
   const picks = { background: 'sky', character: 'bear', clothes: 'hoodie', eyes: 'wink', eyewear: 'visor', headwear: 'crown' };
   assert.equal(downloadFileName(bear, picks, FULL_SIZE), 'agent-pfp-bear-sky-hoodie-wink-visor-crown.png');
   assert.equal(downloadFileName(bear, { ...picks, eyewear: null }, GITHUB_SIZE), 'agent-pfp-bear-sky-hoodie-wink-crown-500.png');
-  // A group named "style" is out of the address, so it stays out of the name too.
-  const clash = { style: 'odd', canvas: big.canvas, groups: [...big.groups, { id: 'style', options: [{ id: 'a' }, { id: 'b' }] }] };
-  assert.equal(downloadFileName(clash, { ...bigPicks, style: 'b' }, FULL_SIZE), 'agent-pfp-odd-sky-cap.png');
+});
+
+/** A valid manifest with these groups, each option named after its id. */
+function madeUp(groups, canvas = { width: 1024, height: 1024 }) {
+  return {
+    version: 1,
+    style: 'odd',
+    name: 'Odd',
+    canvas,
+    groups: groups.map(([id, options, optional]) => ({
+      id,
+      label: id,
+      ...(optional ? { optional: true } : {}),
+      options: options.map((option) => ({ id: option, label: option, src: `${id}/${option}.png` })),
+    })),
+  };
+}
+
+/** Checks the clash is real: two different pictures, one name. */
+function assertClash(manifest, name) {
+  const clash = downloadNameClash(manifest);
+  assert.ok(clash, 'a clash is found');
+  const { first, second } = clash;
+  assert.notDeepEqual([first.selection, first.size.id], [second.selection, second.size.id]);
+  assert.equal(downloadFileName(manifest, first.selection, first.size), name);
+  assert.equal(downloadFileName(manifest, second.selection, second.size), name);
+  const result = validateManifest(manifest);
+  assert.equal(result.ok, false);
+  assert.equal(result.errors.length, 1);
+  assert.match(result.errors[0], new RegExp(`^two different pictures get the download name "${name.replaceAll('.', '\\.')}"`));
+}
+
+test('a style where two pictures would share a download name is not valid', () => {
+  // Two optional groups with an option of the same id: the hat alone or the badge alone.
+  assertClash(madeUp([['bg', ['sky', 'sea']], ['hat', ['cap'], true], ['badge', ['cap'], true]]), 'agent-pfp-odd-sky-cap.png');
+  // Hyphenated ids across groups: red + cap-blue and red-cap + blue.
+  assertClash(madeUp([['shirt', ['red', 'red-cap']], ['hat', ['cap-blue', 'blue']]]), 'agent-pfp-odd-red-cap-blue.png');
+  // A full-size pick ending in -500 and the GitHub size of another pick.
+  assertClash(madeUp([['bg', ['sky', 'sky-500']]]), 'agent-pfp-odd-sky-500.png');
+  // A group named "style" with something to pick is out of the name, as it is out of the address.
+  assertClash(madeUp([['bg', ['sky', 'sea']], ['style', ['plain', 'fancy']]]), 'agent-pfp-odd-sky.png');
+});
+
+test('a style where each picture has a name of its own stays valid', async () => {
+  // The -500 pick is fine where the canvas offers no GitHub size.
+  const small = madeUp([['bg', ['sky', 'sky-500']]], { width: 64, height: 64 });
+  assert.equal(downloadNameClash(small), null);
+  assert.deepEqual(validateManifest(small).errors, []);
+  // A group named "style" with one choice, hyphenated ids that can't be read two ways, and one-choice groups.
+  const fine = madeUp([['bg', ['sky', 'deep-sea']], ['style', ['plain']], ['hat', ['top-hat', 'cap'], true], ['body', ['bear']]]);
+  assert.equal(downloadNameClash(fine), null);
+  assert.deepEqual(validateManifest(fine).errors, []);
+  // Each shipped style and fixture style.
+  for (const index of ['styles/index.json', 'fixtures/index.json']) {
+    const { styles } = JSON.parse(await readFile(new URL(`../${index}`, import.meta.url), 'utf8'));
+    for (const entry of styles) {
+      const manifest = JSON.parse(await readFile(new URL(`../${entry.manifest}`, import.meta.url), 'utf8'));
+      assert.equal(downloadNameClash(manifest), null, entry.id);
+    }
+  }
+});
+
+test('the clash search agrees with naming every combination', () => {
+  // Small made-up styles built from ids that run into each other, checked both ways.
+  const pool = ['a', 'a-b', 'b', 'b-a', 'a-500', 'c'];
+  let clashes = 0;
+  for (let seed = 1; seed <= 300; seed += 1) {
+    let state = seed;
+    const next = (n) => {
+      state = (state * 1103515245 + 12345) % 2147483648;
+      return Math.floor(state / 65536) % n;
+    };
+    const groups = [];
+    const count = 1 + next(3);
+    for (let g = 0; g < count; g += 1) {
+      const options = [...new Set(Array.from({ length: 1 + next(3) }, () => pool[next(pool.length)]))];
+      groups.push([`g${g}`, options, next(2) === 1]);
+    }
+    const manifest = madeUp(groups, next(2) ? { width: 1024, height: 1024 } : { width: 64, height: 64 });
+    const names = new Set();
+    let total = 0;
+    for (const size of sizesFor(manifest.canvas)) {
+      for (const selection of walkCombinations(manifest)) {
+        names.add(downloadFileName(manifest, selection, size));
+        total += 1;
+      }
+    }
+    const shared = names.size !== total;
+    assert.equal(downloadNameClash(manifest) !== null, shared, JSON.stringify(groups));
+    if (shared) clashes += 1;
+  }
+  // Both kinds of style come up, so the comparison means something.
+  assert.ok(clashes > 30 && clashes < 270, `${clashes} of 300 clash`);
 });
 
 test('the same picture always gets the same name', async () => {

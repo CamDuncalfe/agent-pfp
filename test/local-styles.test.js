@@ -47,6 +47,19 @@ test('a folder with a bad manifest is left out with one warning that names it', 
   ]);
 });
 
+test('a local style where two pictures would share a download name is left out', async () => {
+  const good = await shapes({ style: 'good-style' });
+  // A "style" group with two options is out of the address and the download name.
+  const groups = [...good.groups, { id: 'style', label: 'Style', options: ['plain', 'fancy'].map((id) => ({ id, label: id, src: `${id}.png` })) }];
+  const { index, warnings } = buildLocalIndex([
+    { folder: 'good', manifest: good },
+    { folder: 'clash', manifest: { ...good, style: 'clash-style', groups } },
+  ]);
+  assert.deepEqual(index.styles.map((entry) => entry.id), ['good-style']);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /^Left out local style folder "clash": manifest\.json is not valid \(two different pictures get the download name "agent-pfp-clash-style-/);
+});
+
 test('a style id that is already used is left out', async () => {
   const { index, warnings } = buildLocalIndex(
     [
