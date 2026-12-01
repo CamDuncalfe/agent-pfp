@@ -117,7 +117,7 @@ test('Copy link puts the address on the clipboard and says so only once the clip
 test('the address follows the picks with replaceState, and a link opens on its picks, read in src/address.js', async () => {
   const js = await read('builder.js');
   // Each render writes the picks it draws. replaceState adds no history entry, and nothing calls pushState.
-  assert.match(js, /const selection = readSelection\(manifest\);\n\s*showPicks\(manifest, selection\);\n\s*updateButtons\(\);\n\s*showPicksInAddress\(manifest, selection\);/);
+  assert.match(js, /const selection = readSelection\(manifest\);\n\s*const colour = backgroundColour;\n\s*showPicks\(manifest, selection\);\n\s*updateButtons\(\);\n\s*showPicksInAddress\(manifest, selection\);/);
   assert.match(js, /showAddress\(addressWithPicks\(address\.latest, manifest\.style, manifest, selection\)\);/);
   assert.match(js, /showAddress\(addressWithStyle\(address\.latest, id\)\);/);
   // Every write goes through createAddressWriter in src/address.js, so a write the browser refuses never stops a render.
@@ -161,10 +161,11 @@ test('the Size picker sits under the buttons, starts hidden and disabled, and is
 
 test('the page takes the sizes, the saved picture and the file name from src/download.js', async () => {
   const js = await read('builder.js');
-  // The name comes from the picks of the finished picture, which the render stores with it.
-  assert.match(js, /planDownload\(manifest, finishedSelection, pickedSize\(\)\)/);
-  assert.match(js, /setFinished\(picture, selection\);/);
+  // The name comes from the picks and the background colour of the finished picture, which the render stores with it.
+  assert.match(js, /planDownload\(manifest, finishedSelection, pickedSize\(\), finishedColour\)/);
+  assert.match(js, /setFinished\(picture, selection, colour\);/);
   assert.match(js, /finishedSelection = picture === null \? null : selection;/);
+  assert.match(js, /finishedColour = picture === null \? null : colour;/);
   assert.match(js, /pictureToSave\(finished, plan\)/);
   assert.match(js, /link\.download = plan\.fileName;/);
   // The page holds no size, no file name and no scaling of its own.
@@ -536,9 +537,11 @@ test('a click on a tile redraws the preview with a settle, and a lock, the Circl
   assert.match(change, /if \(target === circleEl\)/);
   assert.match(change, /else if \(target\.name === SIZE_NAME \|\| target\.name === BASE_NAME\) return;/);
   assert.match(change, /else if \(target\.type === 'checkbox'\) updateButtons\(\);/);
-  assert.match(change, /else current\?\.render\(\{ settle: true \}\);/);
+  assert.match(change, /else \{\n\s*if \(isSwatchInput\(target\)\) setBackgroundColour\(null\);\n\s*current\?\.render\(\{ settle: true \}\);\n\s*\}/);
+  // The colour input redraws too, with its colour on.
+  assert.match(change, /else if \(target === colourInputEl\) \{\n\s*setBackgroundColour\(target\.value\);\n\s*current\?\.render\(\{ settle: true \}\);/);
   // The render reads the picked tiles and writes the preview.
-  assert.match(js, /const selection = readSelection\(manifest\);\n\s*showPicks\(manifest, selection\);/);
+  assert.match(js, /const selection = readSelection\(manifest\);\n\s*const colour = backgroundColour;\n\s*showPicks\(manifest, selection\);/);
   assert.match(js, /selection\[group\.id\] = pageChoice\(group, picked\?\.value\);/);
   assert.match(js, /if \(settle\) replay\(stageCardEl, 'settle'\);/);
   // The form never submits.
@@ -547,10 +550,14 @@ test('a click on a tile redraws the preview with a settle, and a lock, the Circl
 
 test('the preview and the download draw every picked layer, and only the thumbnails leave out the groups drawn over', async () => {
   const js = await read('builder.js');
-  assert.match(js, /const rasters = await Promise\.all\(layers\.map\(\(\{ option \}\) => layerCache\.get\(option\.src\)\)\);/);
+  // Each layer pictureLayers gives: its file, or the background colour in the background's place (test/background-colour.test.js).
   assert.match(
     js,
-    /const picture = compositeLayers\(width, height, rasters\);\n\s*putPicture\(previewEl, picture\);\n(?:\s*\/\/.*\n)?\s*putPicture\(miniCanvasEl, picture\);\n\s*miniHasPicture = true;\n\s*updateMiniPreview\(\);\n\s*setFinished\(picture, selection\);/,
+    /const rasters = await Promise\.all\(\n\s*layers\.map\(\(layer\) => \('colour' in layer \? colourLayer\(width, height, layer\.colour\) : layerCache\.get\(layer\.option\.src\)\)\),\n\s*\);/,
+  );
+  assert.match(
+    js,
+    /const picture = compositeLayers\(width, height, rasters\);\n\s*putPicture\(previewEl, picture\);\n(?:\s*\/\/.*\n)?\s*putPicture\(miniCanvasEl, picture\);\n\s*miniHasPicture = true;\n\s*updateMiniPreview\(\);\n\s*setFinished\(picture, selection, colour\);/,
   );
   assert.match(js, /if \(!plan\.scaled\) return previewEl;\n\s*const picture = pictureToSave\(finished, plan\);/);
   // The page never filters layers by over. That is drawThumbnail's job, in the worker.
@@ -635,11 +642,11 @@ test('a trait tab\'s thumbnails are asked for the first time it opens, and after
   assert.match(js, /current = \{ manifest, render, openGroup \};\n[^\n]*\n\s*openGroup\(groupOfTab\(manifest, tab\)\);\n\s*await render\(\);/);
   // The render waits for the preview's own layers, then asks for the thumbnails.
   const render = /async function render\(\{ settle = false \} = \{\}\) \{([\s\S]*?)\n {2}\}/.exec(js)[1];
-  const layers = render.indexOf('await Promise.all(layers.map(');
+  const layers = render.indexOf('await Promise.all(\n        layers.map(');
   assert.ok(layers !== -1 && layers < render.indexOf('requestThumbnails(selection);'));
   // A tab opened while a render loads waits for that render, which asks for its thumbnails.
   assert.match(render, /setFinished\(null\);\n[^\n]*\n\s*drawn = null;/);
-  assert.match(render, /setFinished\(picture, selection\);\n\s*drawn = selection;/);
+  assert.match(render, /setFinished\(picture, selection, colour\);\n\s*drawn = selection;/);
 });
 
 test('the page keeps the layers of the picture on screen up to its limit, and fetches each layer file once', async () => {
@@ -665,16 +672,16 @@ test('Lock sits in the heading row of its group, Randomize keeps the locked grou
   const js = await read('builder.js');
   assert.match(js, /heading\.className = 'trait-heading';/);
   assert.match(js, /heading\.append\(title, pick, makeLock\(group, locks\[group\.id\], false\)\);/);
-  assert.match(js, /swatchesEl\.append\(title, grid, makeLock\(group, locks\[group\.id\], true\)\);/);
-  // Randomize keeps the locked groups, then checks the tile of each choice, sparkles and redraws.
+  assert.match(js, /swatchesEl\.append\(title, grid, makeColourInput\(\), makeLock\(group, locks\[group\.id\], true\)\);/);
+  // Randomize keeps the locked groups, then checks the tile of each choice, sets the background colour, sparkles and redraws.
   assert.match(
     js,
-    /writeSelection\(manifest, randomizeUnlocked\(manifest, readSelection\(manifest\), locks\)\);\n\s*replay\(sparklesEl, 'go'\);\n\s*current\.render\(\{ settle: true \}\);/,
+    /writeSelection\(manifest, randomizeUnlocked\(manifest, readSelection\(manifest\), locks\)\);\n(?:\s*\/\/.*\n)?\s*setBackgroundColour\(colourAfterRandomize\(manifest, backgroundColour, locks\)\);\n\s*replay\(sparklesEl, 'go'\);\n\s*current\.render\(\{ settle: true \}\);/,
   );
   assert.match(js, /for \(const input of tileInputs\(group\)\) input\.checked = input\.value === value;/);
   // Reset takes its picks and its locks from src/builder-layout.js.
   assert.match(js, /const \{ selection, locks \} = resetState\(manifest\);\n\s*writeSelection\(manifest, selection\);\n\s*writeLocks\(manifest, locks\);/);
-  assert.match(js, /resetEl\.disabled = !canReset\(manifest, readSelection\(manifest\), locks\);/);
+  assert.match(js, /resetEl\.disabled = !canReset\(manifest, readSelection\(manifest\), locks, backgroundColour\);/);
   assert.match(js, /randomizeEl\.disabled = !canRandomize\(manifest, locks\);/);
 });
 
@@ -769,7 +776,7 @@ test('Reset hands the focus to Randomize when it turns itself off, and the decis
   // Whether Reset has the focus is read before the render turns it off, and the buttons after.
   assert.match(reset, /const resetHadFocus = document\.activeElement === resetEl;[\s\S]*current\.render\(\{ settle: true \}\);\n\s*const target = focusAfterReset\(\{ resetHadFocus, resetDisabled: resetEl\.disabled, randomizeDisabled: randomizeEl\.disabled \}\);\n\s*if \(target === 'randomize'\) randomizeEl\.focus\(\);/);
   // render turns Reset off in its first step, before it waits for a layer.
-  assert.match(js, /const selection = readSelection\(manifest\);\n\s*showPicks\(manifest, selection\);\n\s*updateButtons\(\);\n\s*showPicksInAddress\(manifest, selection\);\n\s*const layers = resolveSelection\(manifest, selection\);\n\s*const rasters = await/);
+  assert.match(js, /const selection = readSelection\(manifest\);\n\s*const colour = backgroundColour;\n\s*showPicks\(manifest, selection\);\n\s*updateButtons\(\);\n\s*showPicksInAddress\(manifest, selection\);\n[^\n]*\n\s*const layers = pictureLayers\(manifest, selection, colour\);\n\s*const \{ width, height \} = manifest\.canvas;\n\s*const rasters = await/);
 });
 
 /** The page's footer element, its markup and where it starts and ends in the page. */

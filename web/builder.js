@@ -1,4 +1,4 @@
-import { validateManifest, resolveSelection } from '../src/manifest.js';
+import { validateManifest } from '../src/manifest.js';
 import { choiceValue, createRedrawTracker, pageChoice, thumbnailKey, traitTiles } from '../src/thumbnails.js';
 import { PAGE_LAYER_BYTES, createFileCache } from '../src/layer-cache.js';
 import { createLayerLoader, fetchLayerFile } from './layers.js';
@@ -40,6 +40,7 @@ import {
   linkedPicks,
 } from '../src/address.js';
 import { compositeLayers } from '../src/composite.js';
+import { COLOUR_INPUT_NAME, colourAfterRandomize, colourLayer, pictureLayers, readColour } from '../src/background-colour.js';
 import { pictureToSave, planDownload, sizePicker, sizePickerShown } from '../src/download.js';
 import { LOCAL_STYLES_PREFIX, isPixelArt, mayLoadLocalStyles, mergeStyleLists } from '../src/local-styles.js';
 import {
@@ -155,14 +156,38 @@ let finished = null;
 let finishedSelection = null;
 
 /**
+ * The background colour, `#rrggbb`, while one is on, or null while the
+ * background group's pick is drawn (src/background-colour.js).
+ * @type {string | null}
+ */
+let backgroundColour = null;
+
+/** The background colour the finished picture shows, which names the downloaded file. */
+let finishedColour = null;
+
+/** The colour input in the swatch column, while the style on screen has one. */
+let colourInputEl = null;
+
+/**
+ * Turn the background colour on, with a colour, or off, with null. The
+ * swatch column shows which is picked: the colour input or a swatch.
+ * @param {string | null} colour
+ */
+function setBackgroundColour(colour) {
+  backgroundColour = readColour(colour);
+  swatchesEl.classList.toggle('colour-on', backgroundColour !== null);
+}
+
+/**
  * Download, Copy link and the Size picker are enabled together, while a
  * finished picture is on screen.
  * @param {import('../src/composite.js').Raster | null} picture
  * @param {import('../src/manifest.js').Selection | null} [selection] the picks it shows
  */
-function setFinished(picture, selection = null) {
+function setFinished(picture, selection = null, colour = null) {
   finished = picture;
   finishedSelection = picture === null ? null : selection;
+  finishedColour = picture === null ? null : colour;
   downloadEl.disabled = picture === null;
   sizeEl.disabled = picture === null;
   copyLinkEl.disabled = picture === null;
@@ -331,6 +356,11 @@ function writeSelection(manifest, selection) {
   }
 }
 
+/** Whether an element is the radio button of a background swatch. */
+function isSwatchInput(element) {
+  return element instanceof HTMLInputElement && element.type === 'radio' && swatchesEl.contains(element);
+}
+
 /** The Lock checkbox of a group. */
 function lockInput(group) {
   return controlsEl.elements.namedItem(lockControlName(group.id));
@@ -364,7 +394,7 @@ function updateButtons() {
   const { manifest } = current;
   const locks = readLocks(manifest);
   randomizeEl.disabled = !canRandomize(manifest, locks);
-  resetEl.disabled = !canReset(manifest, readSelection(manifest), locks);
+  resetEl.disabled = !canReset(manifest, readSelection(manifest), locks, backgroundColour);
 }
 
 /**
@@ -434,8 +464,27 @@ function makeGrid(group, className, tileClass, labelId, pixelArt) {
 }
 
 /**
+ * The colour input under the swatches, round like a swatch. Picking a colour
+ * draws it behind the character in place of the background's layer.
+ */
+function makeColourInput() {
+  const label = document.createElement('label');
+  label.className = 'swatch colour-swatch';
+  label.title = COLOUR_INPUT_NAME;
+  const input = document.createElement('input');
+  input.type = 'color';
+  input.id = 'background-colour';
+  input.setAttribute('aria-label', COLOUR_INPUT_NAME);
+  // Keep the last colour picked, so the input opens on it.
+  if (colourInputEl) input.value = colourInputEl.value;
+  colourInputEl = input;
+  label.append(input);
+  return label;
+}
+
+/**
  * The swatch column: the background group's options as round swatches, its
- * name for screen readers and its Lock at the foot of the column.
+ * name for screen readers, the colour input and its Lock at the foot of the column.
  */
 function buildSwatches(group, locks, pixelArt) {
   if (!group) {
@@ -447,7 +496,7 @@ function buildSwatches(group, locks, pixelArt) {
   title.className = 'visually-hidden';
   title.textContent = group.label;
   const grid = makeGrid(group, 'swatch-list', 'tile swatch', title.id, pixelArt);
-  swatchesEl.append(title, grid, makeLock(group, locks[group.id], true));
+  swatchesEl.append(title, grid, makeColourInput(), makeLock(group, locks[group.id], true));
   swatchesEl.hidden = false;
 }
 
@@ -649,21 +698,25 @@ function createRenderer(manifest, baseUrl, isOnScreen) {
     drawn = null;
     try {
       const selection = readSelection(manifest);
+      const colour = backgroundColour;
       showPicks(manifest, selection);
       updateButtons();
       showPicksInAddress(manifest, selection);
-      const layers = resolveSelection(manifest, selection);
-      const rasters = await Promise.all(layers.map(({ option }) => layerCache.get(option.src)));
+      // While a background colour is on, it takes the place of the background's layer.
+      const layers = pictureLayers(manifest, selection, colour);
+      const { width, height } = manifest.canvas;
+      const rasters = await Promise.all(
+        layers.map((layer) => ('colour' in layer ? colourLayer(width, height, layer.colour) : layerCache.get(layer.option.src))),
+      );
       // A newer selection or another style started while these layers were loading.
       if (ticket !== latest || !isOnScreen()) return;
-      const { width, height } = manifest.canvas;
       const picture = compositeLayers(width, height, rasters);
       putPicture(previewEl, picture);
       // The small preview gets the same finished picture. The browser scales it down, and nothing is stacked again.
       putPicture(miniCanvasEl, picture);
       miniHasPicture = true;
       updateMiniPreview();
-      setFinished(picture, selection);
+      setFinished(picture, selection, colour);
       drawn = selection;
       if (settle) replay(stageCardEl, 'settle');
       setStatus('');
@@ -731,7 +784,7 @@ function canvasToSave(plan) {
 function download(manifest) {
   if (!finished || !finishedSelection) return;
   const failed = () => setStatus('Could not make the PNG file.', true);
-  const plan = planDownload(manifest, finishedSelection, pickedSize());
+  const plan = planDownload(manifest, finishedSelection, pickedSize(), finishedColour);
   try {
     canvasToSave(plan).toBlob((blob) => {
       if (!blob) {
@@ -1042,6 +1095,8 @@ function createSwitcher(styleCount, linked) {
       miniCanvasEl.classList.toggle('pixel-art', isPixelArt(manifest.canvas.width));
       // Another canvas size can change how much of the big picture is on screen without a scroll.
       scheduleMiniPreview();
+      // Another style opens on its own backgrounds.
+      setBackgroundColour(null);
       buildControls(manifest);
       // A link opens on its picture. src/address.js reads the picks and falls back for one the style doesn't have.
       const linkedSelection = picks.take(manifest);
@@ -1141,10 +1196,36 @@ async function start() {
       }
       // A size changes what Download saves next, and a character tile opens another style (see basesEl). Neither redraws here.
       else if (target.name === SIZE_NAME || target.name === BASE_NAME) return;
+      // The colour input puts its colour behind the character.
+      else if (target === colourInputEl) {
+        setBackgroundColour(target.value);
+        current?.render({ settle: true });
+      }
       // A lock changes what Randomize does next. The picture stays as it is.
       else if (target.type === 'checkbox') updateButtons();
-      // A tile's radio button changes the picture.
-      else current?.render({ settle: true });
+      // A tile's radio button changes the picture. One of the style's own backgrounds turns the colour off.
+      else {
+        if (isSwatchInput(target)) setBackgroundColour(null);
+        current?.render({ settle: true });
+      }
+    });
+    // While the colour input is dragged, the preview follows it.
+    controlsEl.addEventListener('input', (event) => {
+      if (event.target !== colourInputEl || readColour(colourInputEl.value) === backgroundColour) return;
+      setBackgroundColour(colourInputEl.value);
+      current?.render();
+    });
+    // A click on the swatch that was picked before the colour changes no radio button, so no change event comes.
+    // It turns the colour off here. A click on the colour input turns its colour on as it opens, so the colour
+    // it already holds can be picked again with no change event too.
+    swatchesEl.addEventListener('click', (event) => {
+      if (event.target === colourInputEl && backgroundColour === null) {
+        setBackgroundColour(colourInputEl.value);
+        current?.render({ settle: true });
+      } else if (isSwatchInput(event.target) && backgroundColour !== null) {
+        setBackgroundColour(null);
+        current?.render({ settle: true });
+      }
     });
     tabsEl.addEventListener('click', (event) => {
       const tab = event.target instanceof Element ? event.target.closest('[role="tab"]') : null;
@@ -1164,6 +1245,8 @@ async function start() {
       const locks = readLocks(manifest);
       if (!canRandomize(manifest, locks)) return;
       writeSelection(manifest, randomizeUnlocked(manifest, readSelection(manifest), locks));
+      // A locked background keeps its colour. Otherwise Randomize picks one of the style's backgrounds.
+      setBackgroundColour(colourAfterRandomize(manifest, backgroundColour, locks));
       replay(sparklesEl, 'go');
       current.render({ settle: true });
     });
@@ -1173,6 +1256,7 @@ async function start() {
       const { selection, locks } = resetState(manifest);
       writeSelection(manifest, selection);
       writeLocks(manifest, locks);
+      setBackgroundColour(null);
       const resetHadFocus = document.activeElement === resetEl;
       // The render turns Reset off before it waits for a layer, so the buttons are read right after the call.
       current.render({ settle: true });

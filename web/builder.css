@@ -511,6 +511,53 @@ label.swatch:has(input:checked) {
 }
 
 /*
+ * The colour input under the swatches, a swatch of the colour it holds.
+ * While its colour is on, it gets the picked ring and the swatch of the
+ * background group's pick loses it.
+ */
+label.colour-swatch {
+  /* A rainbow edge says it picks any colour. */
+  background: conic-gradient(#f44, #fd3, #4c4, #3cf, #66f, #f4f, #f44);
+  padding: 4px;
+}
+
+label.colour-swatch input {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+label.colour-swatch input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+/* One rule each: a browser drops a whole rule with a pseudo-element it doesn't know. */
+label.colour-swatch input::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+
+label.colour-swatch input::-moz-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+
+.swatches.colour-on label.swatch:has(input:checked) {
+  box-shadow: none;
+}
+
+.swatches.colour-on label.colour-swatch {
+  box-shadow:
+    0 0 0 var(--ring) var(--paper),
+    0 0 0 calc(var(--ring) + 2px) var(--ink);
+}
+
+/*
  * A focused swatch: a 3 px yellow halo inside a 2 px ink outline, 5 px out
  * in all (--swatch-reach), so the list's padding and the column's 6 px a
  * side hold it whole, at the first and last swatch too. In a radio group

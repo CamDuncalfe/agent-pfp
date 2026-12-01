@@ -7,7 +7,8 @@
  *   the preview (swatchGroup).
  * - Each other group with tiles is a tab in one panel (tabGroups).
  * - Reset gives each group the choice the page opens with, its first tile,
- *   and turns each Lock off (resetState).
+ *   and turns each Lock off (resetState). The page turns the background
+ *   colour off too (src/background-colour.js).
  * - Each style is a tile in the Character tab, the first tab of the panel,
  *   showing the picture the style opens with (basePicture). For a style
  *   whose index entry names a `tile`, bin/make-tiles.js draws that picture
@@ -151,12 +152,15 @@ export function resetState(manifest) {
 
 /**
  * Whether Reset would change anything: a group has another choice than the
- * one the page opens with, or a Lock is on.
+ * one the page opens with, a Lock is on or a background colour is on
+ * (src/background-colour.js).
  * @param {Manifest} manifest
  * @param {Selection} selection
  * @param {Record<string, boolean>} locks
+ * @param {string | null} [colour] the background colour, or null when it is off
  */
-export function canReset(manifest, selection, locks) {
+export function canReset(manifest, selection, locks, colour = null) {
+  if (colour !== null) return true;
   const start = defaultSelection(manifest);
   return manifest.groups.some(
     (group) => (selection[group.id] ?? null) !== start[group.id] || (hasLock(group) && locks[group.id] === true),

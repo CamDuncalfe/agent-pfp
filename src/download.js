@@ -9,6 +9,8 @@
  * This module has no Node or browser dependencies.
  */
 import { addressGroups } from './address.js';
+import { readColour } from './background-colour.js';
+import { swatchGroup } from './builder-layout.js';
 import { groupChoices } from './manifest.js';
 import { scaleDown } from './scale.js';
 
@@ -84,14 +86,23 @@ export function sizePickerShown(canvas) {
  * background included. A group whose pick is None adds nothing, and a group
  * with one choice is left out, as in the address. A size with a side, like
  * GitHub, adds `-<side>` before `.png`. Full size has no size in its name.
+ * While a background colour is on (src/background-colour.js), its six hex
+ * digits take the place of the background's pick, like `ff8800`.
  * @param {import('./manifest.js').Manifest} manifest
  * @param {import('./manifest.js').Selection} selection the picks the picture shows
  * @param {DownloadSize} size
+ * @param {string | null} [colour] the background colour, or null when it is off
  * @returns {string}
  */
-export function downloadFileName(manifest, selection, size) {
+export function downloadFileName(manifest, selection, size, colour = null) {
   const parts = [manifest.style];
+  const hex = readColour(colour);
+  const colourGroup = hex === null ? null : swatchGroup(manifest);
   for (const group of addressGroups(manifest)) {
+    if (group === colourGroup) {
+      parts.push(hex.slice(1));
+      continue;
+    }
     const choice = selection[group.id] ?? null;
     if (choice !== null) parts.push(choice);
   }
@@ -193,10 +204,11 @@ export function downloadNameClash(manifest) {
  * @param {import('./manifest.js').Manifest} manifest
  * @param {import('./manifest.js').Selection} selection the picks the picture shows
  * @param {unknown} pickedId the value of the Size picker
+ * @param {string | null} [colour] the background colour the picture shows, or null when it is off
  * @returns {{ size: DownloadSize, width: number, height: number, fileName: string, scaled: boolean }}
  *   `scaled` is false when the saved picture is the canvas-size picture as it is
  */
-export function planDownload(manifest, selection, pickedId) {
+export function planDownload(manifest, selection, pickedId, colour = null) {
   const { canvas } = manifest;
   const size = chooseSize(canvas, pickedId);
   const width = size.side ?? canvas.width;
@@ -205,7 +217,7 @@ export function planDownload(manifest, selection, pickedId) {
     size,
     width,
     height,
-    fileName: downloadFileName(manifest, selection, size),
+    fileName: downloadFileName(manifest, selection, size, colour),
     scaled: width !== canvas.width || height !== canvas.height,
   };
 }
