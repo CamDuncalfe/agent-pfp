@@ -758,7 +758,7 @@ test('on the styles in styles/index.json, only the anteater Eyes and Eyewear til
   const changed = [];
   for (const entry of index.styles) {
     const manifest = JSON.parse(await readFile(new URL(`../${entry.manifest}`, import.meta.url), 'utf8'));
-    // Each group on its last option, so a group drawn over a tile is never on the choice it opens with.
+    // Each group on its last option, so a group drawn over a tile is never on its first tile.
     const lasts = Object.fromEntries(manifest.groups.map((item) => [item.id, item.options.at(-1).id]));
     for (const tileGroup of manifest.groups) {
       for (const tile of traitTiles(tileGroup)) {

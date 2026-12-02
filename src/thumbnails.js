@@ -7,10 +7,10 @@
  * around the part each of the group's layers draws in (tileArea). The layers of
  * each group whose `over` list names the tile's group are left out, so a
  * hat or glasses never hide the eyes on an Eyes tile. Such a group with no
- * None choice is drawn with the choice the page opens with instead
- * (coveringChoice), like the anteater's No hat, which holds his ears. A layer that
- * covers the whole canvas, like a flat background colour, would be hidden
- * by everything on top of it, so its thumbnail is the layer on its own.
+ * None choice is drawn with its first option instead (coveringChoice),
+ * like the anteater's No hat, which holds his ears. A layer that covers
+ * the whole canvas, like a flat background colour, would be hidden by
+ * everything on top of it, so its thumbnail is the layer on its own.
  *
  * The picture is drawn at canvas size by compositeLayers and the square is
  * cut out of the finished picture. No layer is moved, cropped or scaled
@@ -255,9 +255,9 @@ export function coversInThumbnails(group, tileGroupId) {
 
 /**
  * What the thumbnails of the groups a group covers (coversInThumbnails)
- * draw for it in place of its pick: the choice the page opens with, the
- * first of groupChoices. That is None for a group the user can leave empty,
- * so its layer is left out. A group with no None choice draws its first
+ * draw for it in place of its pick: the first of groupChoices, the
+ * group's first tile, whatever the group's pick is. That is None for a
+ * group the user can leave empty, so its layer is left out. A group with no None choice draws its first
  * option, like the anteater's No hat, which holds his ears: leaving it out
  * would leave a hole in his head on each Eyes and Eyewear tile.
  * @param {Group} group
