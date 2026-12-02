@@ -1,4 +1,4 @@
-import { validateManifest, resolveSelection } from '../src/manifest.js';
+import { validateManifest } from '../src/manifest.js';
 import { choiceValue, createRedrawTracker, pageChoice, thumbnailKey, traitTiles } from '../src/thumbnails.js';
 import { PAGE_LAYER_BYTES, createFileCache } from '../src/layer-cache.js';
 import { createLayerLoader, fetchLayerFile } from './layers.js';
@@ -20,6 +20,7 @@ import {
   choiceLabel,
   focusAfterReset,
   groupOfTab,
+  SWATCH_GROUP_ID,
   resetState,
   swatchGroup,
   tabAfterFailedStyle,
@@ -40,6 +41,19 @@ import {
   linkedPicks,
 } from '../src/address.js';
 import { compositeLayers } from '../src/composite.js';
+import {
+  COLOUR_INPUT_LABEL,
+  COLOUR_INPUT_NAME,
+  COLOUR_TILE_LABEL,
+  COLOUR_VALUE,
+  START_COLOUR,
+  colourLayer,
+  parseColour,
+  pickedColour,
+  pictureLayers,
+  randomizeKeepsColour,
+  selectionBackground,
+} from '../src/background-colour.js';
 import { pictureToSave, planDownload, sizePicker, sizePickerShown } from '../src/download.js';
 import { LOCAL_STYLES_PREFIX, isPixelArt, mayLoadLocalStyles, mergeStyleLists } from '../src/local-styles.js';
 import {
@@ -312,15 +326,57 @@ function tileInputs(group) {
   return [...controlsEl.querySelectorAll(`input[type="radio"][name="${group.id}"]`)];
 }
 
-/** The picked tile of each group, and the one option of a group with no tiles. */
+/**
+ * The background value picked before the plain colour tile, which the
+ * selection keeps while the colour is on (selectionBackground in
+ * src/background-colour.js). Each new style starts it again.
+ * @type {string | undefined}
+ */
+let backgroundBefore;
+
+/** The value of a group's checked tile, or undefined when none is checked. */
+function pickedValue(group) {
+  return tileInputs(group).find((input) => input.checked)?.value;
+}
+
+/**
+ * The picked tile of each group, and the one option of a group with no
+ * tiles. While the plain colour tile is checked, the background is the one
+ * picked before it.
+ */
 function readSelection(manifest) {
   const selection = {};
   for (const group of manifest.groups) {
     // A group with one choice has no tiles. pageChoice gives its one option.
-    const picked = tileInputs(group).find((input) => input.checked);
-    selection[group.id] = pageChoice(group, picked?.value);
+    let value = pickedValue(group);
+    if (group.id === SWATCH_GROUP_ID) {
+      if (value !== undefined && value !== COLOUR_VALUE) backgroundBefore = value;
+      value = selectionBackground(value, backgroundBefore);
+    }
+    selection[group.id] = pageChoice(group, value);
   }
   return selection;
+}
+
+/** The colour input in the swatch column, while the style has one. */
+function colourInput() {
+  return controlsEl.elements.namedItem(COLOUR_INPUT_NAME);
+}
+
+/** The plain colour the picture draws, or null while one of the style's backgrounds is picked. */
+function readColour(manifest) {
+  const input = colourInput();
+  const background = manifest.groups.find((group) => group.id === SWATCH_GROUP_ID);
+  if (!input || !background) return null;
+  return pickedColour(pickedValue(background), input.value);
+}
+
+/** Check the plain colour tile, so the picture draws the input's colour. */
+function checkColourTile() {
+  const tile = [...controlsEl.querySelectorAll(`input[type="radio"][name="${SWATCH_GROUP_ID}"]`)].find(
+    (input) => input.value === COLOUR_VALUE,
+  );
+  if (tile) tile.checked = true;
 }
 
 /** Check the tile of each group's choice in `selection`, so the tiles match the preview. */
@@ -364,7 +420,7 @@ function updateButtons() {
   const { manifest } = current;
   const locks = readLocks(manifest);
   randomizeEl.disabled = !canRandomize(manifest, locks);
-  resetEl.disabled = !canReset(manifest, readSelection(manifest), locks);
+  resetEl.disabled = !canReset(manifest, readSelection(manifest), locks, readColour(manifest));
 }
 
 /**
@@ -447,8 +503,61 @@ function buildSwatches(group, locks, pixelArt) {
   title.className = 'visually-hidden';
   title.textContent = group.label;
   const grid = makeGrid(group, 'swatch-list', 'tile swatch', title.id, pixelArt);
+  // The plain colour tile and the colour input end the list, so they scroll with the swatches and the Lock stays in view.
+  const input = makeColourInput();
+  grid.append(makeColourTile(group, input.value), input);
   swatchesEl.append(title, grid, makeLock(group, locks[group.id], true));
   swatchesEl.hidden = false;
+}
+
+/**
+ * The plain colour tile: the last swatch of the background's radio group,
+ * filled with the colour input's colour. Checking it draws that colour in
+ * place of the background's layer (src/background-colour.js).
+ */
+function makeColourTile(group, colour) {
+  const label = document.createElement('label');
+  label.className = 'tile swatch colour-tile';
+  label.title = COLOUR_TILE_LABEL;
+  const input = document.createElement('input');
+  input.type = 'radio';
+  input.name = group.id;
+  input.value = COLOUR_VALUE;
+  // The page sets no inline style, so the fill is a one-pixel canvas holding the colour, stretched over the tile.
+  const fill = document.createElement('canvas');
+  fill.className = 'colour-fill';
+  fill.width = 1;
+  fill.height = 1;
+  putPicture(fill, colourLayer(1, 1, colour));
+  fill.setAttribute('aria-hidden', 'true');
+  const name = document.createElement('span');
+  name.className = 'tile-name';
+  name.textContent = COLOUR_TILE_LABEL;
+  label.append(input, fill, name);
+  return label;
+}
+
+/**
+ * The colour input under the swatches. Its change event, which fires once a
+ * colour is picked and not when the picker closes with none, checks the
+ * plain colour tile.
+ */
+function makeColourInput() {
+  const input = document.createElement('input');
+  input.type = 'color';
+  input.name = COLOUR_INPUT_NAME;
+  input.value = START_COLOUR;
+  input.className = 'colour-input';
+  input.title = COLOUR_INPUT_LABEL;
+  input.setAttribute('aria-label', COLOUR_INPUT_LABEL);
+  return input;
+}
+
+/** Fill the plain colour tile with the colour input's colour. */
+function showColour() {
+  const fill = swatchesEl.querySelector('.colour-fill');
+  const input = colourInput();
+  if (fill && input && parseColour(input.value)) putPicture(fill, colourLayer(1, 1, input.value));
 }
 
 /**
@@ -497,6 +606,7 @@ function buildTabs(groups, locks, pixelArt) {
 
 function buildControls(manifest) {
   clearControls();
+  backgroundBefore = undefined;
   const locks = startingLocks(manifest);
   const pixelArt = isPixelArt(manifest.canvas.width);
   buildSwatches(swatchGroup(manifest), locks, pixelArt);
@@ -652,11 +762,14 @@ function createRenderer(manifest, baseUrl, isOnScreen) {
       showPicks(manifest, selection);
       updateButtons();
       showPicksInAddress(manifest, selection);
-      const layers = resolveSelection(manifest, selection);
-      const rasters = await Promise.all(layers.map(({ option }) => layerCache.get(option.src)));
+      // A plain background colour is one full-canvas layer under the others, in place of the background's layer.
+      const layers = pictureLayers(manifest, selection, readColour(manifest));
+      const { width, height } = manifest.canvas;
+      const rasters = await Promise.all(
+        layers.map((layer) => ('colour' in layer ? colourLayer(width, height, layer.colour) : layerCache.get(layer.option.src))),
+      );
       // A newer selection or another style started while these layers were loading.
       if (ticket !== latest || !isOnScreen()) return;
-      const { width, height } = manifest.canvas;
       const picture = compositeLayers(width, height, rasters);
       putPicture(previewEl, picture);
       // The small preview gets the same finished picture. The browser scales it down, and nothing is stacked again.
@@ -1139,6 +1252,12 @@ async function start() {
         stageCardEl.classList.toggle('round', circleEl.checked);
         miniPreviewEl.classList.toggle('round', circleEl.checked);
       }
+      // A colour picked in the colour input checks the plain colour tile and changes the picture.
+      else if (target.name === COLOUR_INPUT_NAME) {
+        showColour();
+        checkColourTile();
+        current?.render({ settle: true });
+      }
       // A size changes what Download saves next, and a character tile opens another style (see basesEl). Neither redraws here.
       else if (target.name === SIZE_NAME || target.name === BASE_NAME) return;
       // A lock changes what Randomize does next. The picture stays as it is.
@@ -1163,7 +1282,10 @@ async function start() {
       const { manifest } = current;
       const locks = readLocks(manifest);
       if (!canRandomize(manifest, locks)) return;
+      const colour = readColour(manifest);
       writeSelection(manifest, randomizeUnlocked(manifest, readSelection(manifest), locks));
+      // A locked background keeps its plain colour. An unlocked one gets one of the style's backgrounds.
+      if (colour !== null && randomizeKeepsColour(locks)) checkColourTile();
       replay(sparklesEl, 'go');
       current.render({ settle: true });
     });
