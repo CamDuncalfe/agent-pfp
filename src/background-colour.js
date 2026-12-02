@@ -88,6 +88,18 @@ export function pickedColour(pickedValue, inputValue) {
 }
 
 /**
+ * The background value to remember for the next read: the picked tile's
+ * value when it is one of the style's backgrounds, else the one remembered
+ * before. The plain colour tile and no checked tile keep the old one.
+ * @param {string | undefined} before the background value remembered so far
+ * @param {string | undefined} pickedValue the value of the background's checked tile
+ * @returns {string | undefined}
+ */
+export function nextBackgroundBefore(before, pickedValue) {
+  return pickedValue === undefined || pickedValue === COLOUR_VALUE ? before : pickedValue;
+}
+
+/**
  * The background the selection holds: the picked tile's value, or while the
  * plain colour tile is checked, the background picked before it.
  * @param {string | undefined} pickedValue the value of the background's checked tile

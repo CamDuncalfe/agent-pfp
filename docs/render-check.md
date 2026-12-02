@@ -64,7 +64,9 @@ Combinations checked: a sample of 2000 different ones out of 648000, 0 failed
 Download sizes checked on each sampled combination: Full size, GitHub (500 x 500)
 ```
 
-The summary line counts a combination as failed when it has a hole or a download issue, or uses a layer or a pair that failed an earlier step.
+When the builder offers a plain background colour, because the style's `background` group has swatches, the check draws each combination with a colour too, the way the builder page draws it: `pictureLayers` and `colourLayer` in [`src/background-colour.js`](../src/background-colour.js), then `compositeLayers`. The colour takes the background's place, under every other layer, so combinations that differ only in their background give one picture, and the check draws it once. It draws black (`CHECK_COLOUR`). The colour is opaque and covers the canvas, so one colour stands for each. The picture and each file Download can save from it get the `hole` and `download` checks, and their messages name the colour. The report counts these pictures in `colourPictures`.
+
+The summary line counts a combination as failed when it has a hole or a download issue, with or without the colour, or uses a layer or a pair that failed an earlier step.
 
 **Each see-through option**
 

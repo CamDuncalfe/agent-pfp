@@ -8,6 +8,7 @@ import {
   COLOUR_VALUE,
   START_COLOUR,
   colourLayer,
+  nextBackgroundBefore,
   parseColour,
   pickedColour,
   pictureLayers,
@@ -178,6 +179,22 @@ test('criterion 6: any colour can be picked, black included, and the same one ag
   // Checking the tile is a change of the radio group, which redraws, so no new colour is needed for it.
   const js = await read('builder.js');
   assert.match(js, /pickedColour\(pickedValue\(background\), input\.value\)/);
+});
+
+test('the page remembers the last style background through nextBackgroundBefore', async () => {
+  // A style background is remembered, the plain colour tile and no checked tile keep the one before.
+  assert.equal(nextBackgroundBefore(undefined, 'grey'), 'grey');
+  assert.equal(nextBackgroundBefore('grey', 'blue'), 'blue');
+  assert.equal(nextBackgroundBefore('blue', COLOUR_VALUE), 'blue');
+  assert.equal(nextBackgroundBefore('blue', undefined), 'blue');
+  assert.equal(nextBackgroundBefore(undefined, COLOUR_VALUE), undefined);
+  // A read with the colour on gives the background remembered from the read before.
+  let before = nextBackgroundBefore(undefined, 'blue');
+  before = nextBackgroundBefore(before, COLOUR_VALUE);
+  assert.equal(selectionBackground(COLOUR_VALUE, before), 'blue');
+  // The page keeps the value and asks src/ for the next one.
+  const js = await read('builder.js');
+  assert.match(js, /backgroundBefore = nextBackgroundBefore\(backgroundBefore, value\);\n\s*value = selectionBackground\(value, backgroundBefore\);/);
 });
 
 test('the selection keeps the background picked before the colour', () => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { checkManifest, checkDownloads, analyzeLayer, formatReport } from '../src/render-check.js';
+import { CHECK_COLOUR, checkColourPicture, checkManifest, checkDownloads, analyzeLayer, formatReport } from '../src/render-check.js';
 import { compositeLayers, createRaster } from '../src/composite.js';
 import { pictureToSave } from '../src/download.js';
 
@@ -556,4 +556,50 @@ test('a canvas smaller than the GitHub size offers Full size only, and the repor
   assert.doesNotMatch(formatReport(report), /Download sizes/);
   // An invalid manifest has no sizes.
   assert.deepEqual((await checkManifest({ version: 1 }, load)).downloads, []);
+});
+
+test('the check draws each combination with a plain background colour too, once per picture', async () => {
+  const { manifest, layers, load } = makeStyle();
+  // Two backgrounds, so the builder shows swatches and offers the colour. The background group comes after the
+  // face, a base group it may cover, so it is not first.
+  layers['background/dark.png'] = layer([[0, 0, SIZE, SIZE, [40, 40, 40, 255]]]);
+  const [background, face] = manifest.groups.splice(0, 2);
+  background.options.push({ id: 'dark', label: 'Dark', src: 'background/dark.png' });
+  manifest.groups.unshift(face, background);
+  const report = await checkManifest(manifest, load);
+  assert.deepEqual(report.issues, []);
+  // 2 eyes x 2 hats x 2 backgrounds. The colour takes the background's place, so 4 colour pictures.
+  assert.deepEqual(report.combinations, { total: 8, checked: 8, failed: 0, exhaustive: true });
+  assert.equal(report.colourPictures, 4);
+});
+
+test('a style with one background offers no colour, and the check draws no colour picture', async () => {
+  const { manifest, load } = makeStyle();
+  const report = await checkManifest(manifest, load);
+  assert.equal(report.colourPictures, 0);
+});
+
+test('checkColourPicture checks the picture and each download, and skips one drawn already or with a bad layer', () => {
+  const { manifest, layers } = makeStyle();
+  layers['background/dark.png'] = layer([[0, 0, SIZE, SIZE, [40, 40, 40, 255]]]);
+  manifest.groups[0].options.push({ id: 'dark', label: 'Dark', src: 'background/dark.png' });
+  const usable = new Map();
+  for (const group of manifest.groups) {
+    for (const option of group.options) usable.set(`${group.id}/${option.id}`, { raster: layers[option.src] });
+  }
+  const seen = new Set();
+  const selection = { background: 'plain', face: 'square', eyes: 'dots', hat: null };
+  assert.deepEqual(checkColourPicture(manifest, selection, usable, seen), []);
+  // The same picks with another background give the same picture, so it is not drawn again.
+  assert.equal(checkColourPicture(manifest, { ...selection, background: 'dark' }, usable, seen), null);
+  // A combination with a layer that didn't load is reported elsewhere and not drawn.
+  usable.delete('eyes/bar');
+  assert.equal(checkColourPicture(manifest, { ...selection, eyes: 'bar' }, usable, seen), null);
+  // The colour is under every layer: a see-through background with a hole in it leaves no hole with the colour.
+  const holed = layer([[0, 0, SIZE, SIZE, [200, 200, 200, 255]]]);
+  holed.data[3] = 0;
+  usable.set('background/plain', { raster: holed });
+  const kept = new Set();
+  assert.deepEqual(checkColourPicture(manifest, { ...selection, hat: 'flat' }, usable, kept), []);
+  assert.equal(CHECK_COLOUR, '#000000');
 });

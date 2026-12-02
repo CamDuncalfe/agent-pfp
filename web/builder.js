@@ -48,6 +48,7 @@ import {
   COLOUR_VALUE,
   START_COLOUR,
   colourLayer,
+  nextBackgroundBefore,
   parseColour,
   pickedColour,
   pictureLayers,
@@ -350,7 +351,7 @@ function readSelection(manifest) {
     // A group with one choice has no tiles. pageChoice gives its one option.
     let value = pickedValue(group);
     if (group.id === SWATCH_GROUP_ID) {
-      if (value !== undefined && value !== COLOUR_VALUE) backgroundBefore = value;
+      backgroundBefore = nextBackgroundBefore(backgroundBefore, value);
       value = selectionBackground(value, backgroundBefore);
     }
     selection[group.id] = pageChoice(group, value);
