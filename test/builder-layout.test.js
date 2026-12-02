@@ -216,13 +216,13 @@ test('the Character tab opens first only when there is a choice, and stays open 
   assert.equal(characterTabOpens({ styleCount: 12, firstStyle: false }), true);
 });
 
-test('with twelve characters and no coming-soon character the page opens on the Character tab', async () => {
+test('with thirteen characters and no coming-soon character the page opens on the Character tab', async () => {
   const index = await readJson('styles/index.json');
   const tiles = characterTiles(index.styles, index.comingSoon);
-  assert.equal(tiles.length, 12);
+  assert.equal(tiles.length, 13);
   // Only a style counts as a character to pick from, and every tile is one.
   const styleCount = tiles.filter((tile) => !tile.comingSoon).length;
-  assert.equal(styleCount, 12);
+  assert.equal(styleCount, 13);
   assert.equal(characterTabOpens({ styleCount, firstStyle: true }), true);
 });
 
@@ -231,7 +231,7 @@ test('the Character tab shows each style in index order, and a coming-soon chara
   const tiles = characterTiles(index.styles, index.comingSoon);
   assert.deepEqual(
     tiles.map((tile) => tile.name),
-    ['Alien', 'Bear', 'Fox', 'Cat', 'Raccoon', 'Koala', 'Duck', 'Penguin', 'Owl', 'Rabbit', 'Skeleton', 'Cyclops'],
+    ['Alien', 'Bear', 'Fox', 'Cat', 'Raccoon', 'Koala', 'Duck', 'Penguin', 'Owl', 'Rabbit', 'Skeleton', 'Cyclops', 'Anteater'],
   );
   assert.deepEqual(tiles[0], { id: 'alien', name: 'Alien', comingSoon: false, style: index.styles[0] });
   assert.deepEqual(tiles[6], { id: 'duck', name: 'Duck', comingSoon: false, style: index.styles[6] });
@@ -240,9 +240,9 @@ test('the Character tab shows each style in index order, and a coming-soon chara
   assert.deepEqual(characterTiles(index.styles, []), tiles);
   // A coming-soon character goes after the styles. Its tile carries a picture and no style: nothing on it names a manifest.
   const withComing = characterTiles(index.styles, [{ id: 'yeti', name: 'Yeti', picture: 'styles/coming-soon/yeti.png' }]);
-  assert.equal(withComing.length, 13);
-  assert.deepEqual(withComing.slice(0, 12), tiles);
-  assert.deepEqual(withComing[12], { id: 'yeti', name: 'Yeti', comingSoon: true, picture: 'styles/coming-soon/yeti.png' });
+  assert.equal(withComing.length, 14);
+  assert.deepEqual(withComing.slice(0, 13), tiles);
+  assert.deepEqual(withComing[13], { id: 'yeti', name: 'Yeti', comingSoon: true, picture: 'styles/coming-soon/yeti.png' });
 });
 
 test('a style takes the place of the coming-soon tile with its id', () => {
@@ -296,7 +296,7 @@ test('Randomize and Reset work from the manifest of the style on screen, which n
   const manifest = await alien();
   // Every other style in the index, and any coming-soon character, is another character.
   const comingIds = [...index.styles.filter((entry) => entry.id !== 'alien'), ...index.comingSoon].map((entry) => entry.id);
-  assert.equal(comingIds.length, 11);
+  assert.equal(comingIds.length, 12);
   const optionIds = manifest.groups.flatMap((group) => [group.id, ...group.options.map((option) => option.id)]);
   for (const id of comingIds) assert.ok(!optionIds.includes(id), id);
   // Neither Reset nor Randomize gives back a group or a choice that is another character.

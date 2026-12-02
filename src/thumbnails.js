@@ -6,9 +6,11 @@
  * than the rest of its group's in a group with no None tile, are framed
  * around the part each of the group's layers draws in (tileArea). The layers of
  * each group whose `over` list names the tile's group are left out, so a
- * hat or glasses never hide the eyes on an Eyes tile. A layer that
- * covers the whole canvas, like a flat background colour, would be hidden
- * by everything on top of it, so its thumbnail is the layer on its own.
+ * hat or glasses never hide the eyes on an Eyes tile. Such a group with no
+ * None choice is drawn with its first option instead (coveringChoice),
+ * like the anteater's No hat, which holds his ears. A layer that covers
+ * the whole canvas, like a flat background colour, would be hidden by
+ * everything on top of it, so its thumbnail is the layer on its own.
  *
  * The picture is drawn at canvas size by compositeLayers and the square is
  * cut out of the finished picture. No layer is moved, cropped or scaled
@@ -241,8 +243,9 @@ export function thumbnailSelection(selection, groupId, choice) {
 }
 
 /**
- * Whether a group's layers are left out of the thumbnails of another
- * group: they are when the group's `over` list names it.
+ * Whether a group's pick is left out of the thumbnails of another group:
+ * it is when the group's `over` list names it. The thumbnails draw the
+ * group's coveringChoice in its place.
  * @param {Group} group
  * @param {string} tileGroupId
  */
@@ -251,26 +254,56 @@ export function coversInThumbnails(group, tileGroupId) {
 }
 
 /**
+ * What the thumbnails of the groups a group covers (coversInThumbnails)
+ * draw for it in place of its pick: the first of groupChoices, the
+ * group's first tile, whatever the group's pick is. That is None for a
+ * group the user can leave empty, so its layer is left out. A group with no None choice draws its first
+ * option, like the anteater's No hat, which holds his ears: leaving it out
+ * would leave a hole in his head on each Eyes and Eyewear tile.
+ * @param {Group} group
+ * @returns {string | null}
+ */
+export function coveringChoice(group) {
+  return groupChoices(group)[0];
+}
+
+/**
+ * `selection` with each group that covers the tile's group in its
+ * thumbnails set to its coveringChoice.
+ * @param {Manifest} manifest
+ * @param {Selection} selection
+ * @param {string} groupId the tile's group
+ * @returns {Selection}
+ */
+function shownUnder(manifest, selection, groupId) {
+  const shown = { ...selection };
+  for (const group of manifest.groups) {
+    if (group.id !== groupId && coversInThumbnails(group, groupId)) shown[group.id] = coveringChoice(group);
+  }
+  return shown;
+}
+
+/**
  * The layers a tile's thumbnail draws, bottom first: the layers of
- * `selection` with `choice` in the tile's group, less the layers of each
- * group whose `over` list names the tile's group. The main preview and the
- * download draw each layer of the selection and don't use this.
+ * `selection` with `choice` in the tile's group, and for each group whose
+ * `over` list names the tile's group its coveringChoice in place of its
+ * pick. The main preview and the download draw each layer of the selection
+ * and don't use this.
  * @param {Manifest} manifest
  * @param {Selection} selection
  * @param {string} groupId the tile's group
  * @param {string | null} choice the tile's option id, or null for None
  */
 export function thumbnailLayers(manifest, selection, groupId, choice) {
-  return resolveSelection(manifest, thumbnailSelection(selection, groupId, choice)).filter(
-    (layer) => !coversInThumbnails(layer.group, groupId),
-  );
+  return resolveSelection(manifest, shownUnder(manifest, thumbnailSelection(selection, groupId, choice), groupId));
 }
 
 /**
  * What a group's thumbnails depend on: the choice of each other group that
  * they draw. The page redraws a group's thumbnails only when this changes,
  * so picking a tile redraws the other groups' thumbnails and leaves its own
- * as they are. A change in a group drawn over it leaves them as they are too.
+ * as they are. A change in a group drawn over it leaves them as they are too,
+ * since they draw that group's coveringChoice whatever its pick.
  * @param {Manifest} manifest
  * @param {Selection} selection
  * @param {string} groupId
@@ -309,7 +342,8 @@ export function createRedrawTracker() {
 
 /**
  * The layer sources a group's thumbnails need: each layer of `selection`
- * that the thumbnails draw and each option of the group.
+ * that the thumbnails draw, the coveringChoice of each group drawn over the
+ * group, and each option of the group.
  * @param {Manifest} manifest
  * @param {Selection} selection
  * @param {Group} group
@@ -317,8 +351,7 @@ export function createRedrawTracker() {
  */
 export function thumbnailSources(manifest, selection, group) {
   const sources = new Set(
-    resolveSelection(manifest, selection)
-      .filter((layer) => !coversInThumbnails(layer.group, group.id))
+    resolveSelection(manifest, shownUnder(manifest, selection, group.id))
       .filter((layer) => layer.group.id !== group.id)
       .map(({ option }) => option.src),
   );
@@ -379,7 +412,8 @@ export function tileArea(group, choice, boundsOf) {
  * group, cut to a square around the drawn pixels of each of its options.
  * In a group with no None tile, an option whose layer is much smaller than
  * the group's (SMALL_LAYER_SHARE) is cut to that same square (tileArea).
- * Both leave out the groups drawn over the tile's group (thumbnailLayers).
+ * Both draw each group drawn over the tile's group with its coveringChoice
+ * in place of its pick (thumbnailLayers).
  *
  * @param {object} args
  * @param {Manifest} args.manifest

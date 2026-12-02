@@ -45,9 +45,9 @@ async function runCli(args) {
 }
 
 /** The characters styles/index.json offers, in the order of the Character tab. */
-const STYLES = ['Alien', 'Bear', 'Fox', 'Cat', 'Raccoon', 'Koala', 'Duck', 'Penguin', 'Owl', 'Rabbit', 'Skeleton', 'Cyclops'];
+const STYLES = ['Alien', 'Bear', 'Fox', 'Cat', 'Raccoon', 'Koala', 'Duck', 'Penguin', 'Owl', 'Rabbit', 'Skeleton', 'Cyclops', 'Anteater'];
 
-test('styles/index.json lists the twelve characters and no fixture style', async () => {
+test('styles/index.json lists the thirteen characters and no fixture style', async () => {
   const index = await loadIndex();
   assert.deepEqual(validateStyleIndex(index), { ok: true, errors: [] });
   assert.deepEqual(

@@ -17,6 +17,7 @@ import {
   choiceFromValue,
   choiceValue,
   coversCanvas,
+  coveringChoice,
   createRedrawTracker,
   drawThumbnail,
   edgeDepth,
@@ -552,7 +553,7 @@ test('drawThumbnail cuts a small layer of a group with no None tile to the group
 
 test('on the styles in styles/index.json, only the koala No hat tile is framed differently from main, like his hats', async () => {
   const index = JSON.parse(await readFile(new URL('../styles/index.json', import.meta.url), 'utf8'));
-  assert.equal(index.styles.length, 12);
+  assert.equal(index.styles.length, 13);
   const changed = [];
   let koala;
   for (const entry of index.styles) {
@@ -718,6 +719,64 @@ test('a change in a group drawn over another leaves that group thumbnails as the
   assert.notEqual(key(selection, 'mouth'), key({ ...selection, headwear: 'tall' }, 'mouth'));
   const sources = thumbnailSources(withOver, selection, group(withOver, 'eyes'));
   assert.ok(!sources.includes('layers/headwear/cap.png'), 'the eyes tiles load no hat');
+});
+
+test('a group drawn over the tile group with no None choice shows its first option on the tile, whatever is picked', async () => {
+  const { withOver, pixelsOf } = await loadShapesWithOver();
+  const required = structuredClone(withOver);
+  group(required, 'headwear').optional = false;
+  assert.deepEqual(validateManifest(required), { ok: true, errors: [] });
+  assert.equal(coveringChoice(group(required, 'headwear')), 'cap');
+  assert.equal(coveringChoice(group(withOver, 'headwear')), null);
+  const ids = (layers) => layers.map((layer) => `${layer.group.id}:${layer.option.id}`);
+  const tall = { ...selection, headwear: 'tall' };
+  // With no None choice the Eyes tile draws the first hat in place of the pick.
+  assert.deepEqual(ids(thumbnailLayers(required, tall, 'eyes', 'bars')), [
+    'background:grey',
+    'body:round',
+    'eyes:bars',
+    'mouth:line',
+    'headwear:cap',
+  ]);
+  // A group the user can leave empty is still left out.
+  assert.ok(!ids(thumbnailLayers(withOver, tall, 'eyes', 'bars')).some((id) => id.startsWith('headwear')));
+  // The hat's own tiles and the Mouth tiles draw the hat that is picked.
+  assert.ok(ids(thumbnailLayers(required, tall, 'headwear', 'tall')).includes('headwear:tall'));
+  assert.ok(ids(thumbnailLayers(required, tall, 'mouth', 'open')).includes('headwear:tall'));
+  // The Eyes tiles load the first hat and not the picked one, and a change of hat leaves them as they are.
+  const sources = thumbnailSources(required, tall, group(required, 'eyes'));
+  assert.ok(sources.includes('layers/headwear/cap.png'), 'the eyes tiles load the first hat');
+  assert.ok(!sources.includes('layers/headwear/tall.png'), 'and not the picked one');
+  assert.equal(thumbnailKey(required, tall, 'eyes'), thumbnailKey(required, selection, 'eyes'));
+  // The picture on the tile is the one with the first hat on.
+  const draw = (current) => drawThumbnail({ manifest: required, selection: current, group: group(required, 'eyes'), choice: 'bars', pixelsOf });
+  assert.deepEqual(draw(tall), draw({ ...selection, headwear: 'cap' }));
+});
+
+test('on the styles in styles/index.json, only the anteater Eyes and Eyewear tiles draw a group over them that the old rule left out', async () => {
+  const index = JSON.parse(await readFile(new URL('../styles/index.json', import.meta.url), 'utf8'));
+  const changed = [];
+  for (const entry of index.styles) {
+    const manifest = JSON.parse(await readFile(new URL(`../${entry.manifest}`, import.meta.url), 'utf8'));
+    // Each group on its last option, so a group drawn over a tile is never on its first tile.
+    const lasts = Object.fromEntries(manifest.groups.map((item) => [item.id, item.options.at(-1).id]));
+    for (const tileGroup of manifest.groups) {
+      for (const tile of traitTiles(tileGroup)) {
+        const choice = tile.choice;
+        const now = thumbnailLayers(manifest, lasts, tileGroup.id, choice).map((layer) => `${layer.group.id}:${layer.option.id}`);
+        const before = resolveSelection(manifest, thumbnailSelection(lasts, tileGroup.id, choice))
+          .filter((layer) => !(Array.isArray(layer.group.over) && layer.group.over.includes(tileGroup.id)))
+          .map((layer) => `${layer.group.id}:${layer.option.id}`);
+        if (JSON.stringify(now) !== JSON.stringify(before)) {
+          const name = `${entry.id}/${tileGroup.id}`;
+          if (!changed.includes(name)) changed.push(name);
+          // The only layer added is his No hat, which holds his ears.
+          assert.deepEqual(now.filter((id) => !before.includes(id)), ['headwear:no-hat'], name);
+        }
+      }
+    }
+  }
+  assert.deepEqual(changed, ['anteater/eyes', 'anteater/eyewear']);
 });
 
 test('the thumbnail size in web/builder.css is THUMBNAIL_WIDTH', async () => {

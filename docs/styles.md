@@ -1,6 +1,6 @@
 # Style index
 
-[`styles/index.json`](../styles/index.json) lists the styles the builder offers, and the characters it shows as coming soon. The builder page reads it and shows one tile per style in the Character tab, the first tab of the trait panel, in the order of the file. A tile shows the picture the style opens with and the style's name under it, and the panel names the picked style. The first style opens by default. After the styles the tab shows one tile per coming-soon character. The index lists twelve styles (the alien, bear, fox, cat, raccoon, koala, duck, penguin, owl, rabbit, skeleton and cyclops) and no coming-soon character. This shows the first style, with a coming-soon character for the shape of an entry:
+[`styles/index.json`](../styles/index.json) lists the styles the builder offers, and the characters it shows as coming soon. The builder page reads it and shows one tile per style in the Character tab, the first tab of the trait panel, in the order of the file. A tile shows the picture the style opens with and the style's name under it, and the panel names the picked style. The first style opens by default. After the styles the tab shows one tile per coming-soon character. The index lists thirteen styles (the alien, bear, fox, cat, raccoon, koala, duck, penguin, owl, rabbit, skeleton, cyclops and anteater) and no coming-soon character. This shows the first style, with a coming-soon character for the shape of an entry:
 
 ```json
 {
