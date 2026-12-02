@@ -1565,5 +1565,31 @@
     "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; koala: a sample of 2000 different ones out of 7680, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
     "taste": "Cam's exception for the plain background colour in rule 4. Putting the rule change in a pull request by itself, as Qodo's review of #145 asked. Merging",
     "post": null
+  },
+  {
+    "pr": 147,
+    "url": "https://github.com/CamDuncalfe/agent-pfp/pull/147",
+    "mergedAt": "2026-12-02T20:25:16Z",
+    "merge": "f7417924ad9d50f8d14c71358d2c1f71402a4573",
+    "tickets": [
+      19
+    ],
+    "day": 21,
+    "review": "findings",
+    "caught": [
+      {
+        "severity": "Medium",
+        "title": "Coloured downloads skip the render check",
+        "fixedIn": "a34f5811c4edfc45a579f3fb5ed7b83ba1f510a4"
+      },
+      {
+        "severity": "Medium",
+        "title": "Remembered background for the colour is decided in the page",
+        "fixedIn": "a34f5811c4edfc45a579f3fb5ed7b83ba1f510a4"
+      }
+    ],
+    "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; koala: a sample of 2000 different ones out of 7680, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
+    "taste": "Merging, on Qodo's review of a34f581 and CI",
+    "post": null
   }
 ]
