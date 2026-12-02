@@ -72,6 +72,12 @@
       "name": "Cyclops",
       "manifest": "styles/cyclops/manifest.json",
       "tile": "styles/cyclops/tile.png"
+    },
+    {
+      "id": "anteater",
+      "name": "Anteater",
+      "manifest": "styles/anteater/manifest.json",
+      "tile": "styles/anteater/tile.png"
     }
   ],
   "comingSoon": []

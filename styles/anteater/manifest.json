@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "style": "anteater",
+  "name": "Anteater",
+  "canvas": {
+    "width": 1024,
+    "height": 1024,
+    "opaque": true
+  },
+  "groups": [
+    {
+      "id": "background",
+      "label": "Background",
+      "base": true,
+      "bleed": [
+        "top",
+        "right",
+        "bottom",
+        "left"
+      ],
+      "options": [
+        {
+          "id": "yellow",
+          "label": "Yellow",
+          "src": "layers/background/yellow.png"
+        },
+        {
+          "id": "butter",
+          "label": "Butter",
+          "src": "layers/background/butter.png"
+        },
+        {
+          "id": "peach",
+          "label": "Peach",
+          "src": "layers/background/peach.png"
+        },
+        {
+          "id": "cream",
+          "label": "Cream",
+          "src": "layers/background/cream.png"
+        },
+        {
+          "id": "pink",
+          "label": "Pink",
+          "src": "layers/background/pink.png"
+        },
+        {
+          "id": "tomato",
+          "label": "Tomato",
+          "src": "layers/background/tomato.png"
+        },
+        {
+          "id": "lilac",
+          "label": "Lilac",
+          "src": "layers/background/lilac.png"
+        },
+        {
+          "id": "sky",
+          "label": "Sky",
+          "src": "layers/background/sky.png"
+        },
+        {
+          "id": "mint",
+          "label": "Mint",
+          "src": "layers/background/mint.png"
+        },
+        {
+          "id": "sage",
+          "label": "Sage",
+          "src": "layers/background/sage.png"
+        }
+      ]
+    },
+    {
+      "id": "character",
+      "label": "Character",
+      "base": true,
+      "bleed": [
+        "bottom"
+      ],
+      "options": [
+        {
+          "id": "anteater",
+          "label": "Anteater",
+          "src": "layers/character/anteater.png"
+        }
+      ]
+    },
+    {
+      "id": "clothes",
+      "label": "Clothes",
+      "bleed": [
+        "bottom",
+        "left",
+        "right"
+      ],
+      "zone": {
+        "x": 63,
+        "y": 722,
+        "width": 781,
+        "height": 302
+      },
+      "options": [
+        {
+          "id": "default",
+          "label": "White tee",
+          "src": "layers/clothes/default.png"
+        },
+        {
+          "id": "hawaiian-shirt",
+          "label": "Hawaiian shirt",
+          "src": "layers/clothes/hawaiian-shirt.png"
+        },
+        {
+          "id": "suit",
+          "label": "Suit",
+          "src": "layers/clothes/suit.png"
+        }
+      ]
+    },
+    {
+      "id": "eyes",
+      "label": "Eyes",
+      "zone": {
+        "x": 368,
+        "y": 339,
+        "width": 263,
+        "height": 82
+      },
+      "options": [
+        {
+          "id": "default",
+          "label": "Deadpan",
+          "src": "layers/eyes/default.png"
+        },
+        {
+          "id": "wide",
+          "label": "Wide",
+          "src": "layers/eyes/wide.png"
+        },
+        {
+          "id": "closed",
+          "label": "Closed",
+          "src": "layers/eyes/closed.png"
+        }
+      ]
+    },
+    {
+      "id": "eyewear",
+      "label": "Eyewear",
+      "optional": true,
+      "over": [
+        "eyes"
+      ],
+      "options": [
+        {
+          "id": "wayfarers",
+          "label": "Wayfarers",
+          "src": "layers/eyewear/wayfarers.png"
+        },
+        {
+          "id": "round-shades",
+          "label": "Round shades",
+          "src": "layers/eyewear/round-shades.png"
+        }
+      ]
+    },
+    {
+      "id": "headwear",
+      "label": "Headwear",
+      "zone": {
+        "x": 113,
+        "y": 166,
+        "width": 730,
+        "height": 232
+      },
+      "over": [
+        "eyes",
+        "eyewear"
+      ],
+      "options": [
+        {
+          "id": "no-hat",
+          "label": "No hat",
+          "src": "layers/headwear/no-hat.png"
+        },
+        {
+          "id": "beanie",
+          "label": "Beanie",
+          "src": "layers/headwear/beanie.png"
+        },
+        {
+          "id": "cap",
+          "label": "Cap",
+          "src": "layers/headwear/cap.png"
+        },
+        {
+          "id": "cowboy-hat",
+          "label": "Cowboy hat",
+          "src": "layers/headwear/cowboy-hat.png"
+        }
+      ]
+    }
+  ]
+}

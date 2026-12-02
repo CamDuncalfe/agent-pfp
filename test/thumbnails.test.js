@@ -552,7 +552,7 @@ test('drawThumbnail cuts a small layer of a group with no None tile to the group
 
 test('on the styles in styles/index.json, only the koala No hat tile is framed differently from main, like his hats', async () => {
   const index = JSON.parse(await readFile(new URL('../styles/index.json', import.meta.url), 'utf8'));
-  assert.equal(index.styles.length, 12);
+  assert.equal(index.styles.length, 13);
   const changed = [];
   let koala;
   for (const entry of index.styles) {
