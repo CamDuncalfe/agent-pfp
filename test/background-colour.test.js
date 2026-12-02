@@ -152,12 +152,23 @@ test('the page draws with pictureLayers and the colour, and saves the colour the
   assert.match(js, /planDownload\(manifest, finishedSelection, pickedSize\(\), finishedColour\)/);
 });
 
+test('only a pick in the colour input turns the colour on, so opening the picker and closing it changes nothing', async () => {
+  const js = await read('builder.js');
+  const on = [...js.matchAll(/setBackgroundColour\(([^)]*)\)/g)].map((match) => match[1]).filter((arg) => arg !== 'null');
+  // The change and input events, and Randomize keeping a colour behind a locked background. Nothing else.
+  assert.deepEqual(on.sort(), ['colour', 'colourAfterRandomize(manifest, backgroundColour, locks', 'colourInputEl.value', 'target.value'].sort());
+  const click = /swatchesEl\.addEventListener\('click', \(event\) => \{([\s\S]*?)\n    \}\);/.exec(js)[1];
+  assert.doesNotMatch(click, /colourInputEl/);
+  const input = /controlsEl\.addEventListener\('input', \(event\) => \{([\s\S]*?)\n    \}\);/.exec(js)[1];
+  assert.match(input, /if \(event\.target !== colourInputEl/);
+});
+
 test('picking one of the style\'s backgrounds turns the colour off, the swatch picked before included', async () => {
   const js = await read('builder.js');
   // A swatch that changes the pick: the change event.
   assert.match(js, /if \(isSwatchInput\(target\)\) setBackgroundColour\(null\);\n\s*current\?\.render\(\{ settle: true \}\);/);
   // The swatch that was picked already: no change event comes, so the click turns the colour off.
-  assert.match(js, /else if \(isSwatchInput\(event\.target\) && backgroundColour !== null\) \{\n\s*setBackgroundColour\(null\);\n\s*current\?\.render\(\{ settle: true \}\);/);
+  assert.match(js, /if \(!isSwatchInput\(event\.target\) \|\| backgroundColour === null\) return;\n\s*setBackgroundColour\(null\);\n\s*current\?\.render\(\{ settle: true \}\);/);
   // Reset and another style turn it off too, and Randomize asks colourAfterRandomize.
   const reset = /resetEl\.addEventListener\('click', \(\) => \{([\s\S]*?)\n    \}\);/.exec(js)[1];
   assert.match(reset, /setBackgroundColour\(null\);/);

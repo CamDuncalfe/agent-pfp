@@ -1216,16 +1216,12 @@ async function start() {
       current?.render();
     });
     // A click on the swatch that was picked before the colour changes no radio button, so no change event comes.
-    // It turns the colour off here. A click on the colour input turns its colour on as it opens, so the colour
-    // it already holds can be picked again with no change event too.
+    // It turns the colour off here. A click on the colour input only opens the picker: the colour goes on with
+    // its input or change event, so a picker closed with no pick leaves the background as it was.
     swatchesEl.addEventListener('click', (event) => {
-      if (event.target === colourInputEl && backgroundColour === null) {
-        setBackgroundColour(colourInputEl.value);
-        current?.render({ settle: true });
-      } else if (isSwatchInput(event.target) && backgroundColour !== null) {
-        setBackgroundColour(null);
-        current?.render({ settle: true });
-      }
+      if (!isSwatchInput(event.target) || backgroundColour === null) return;
+      setBackgroundColour(null);
+      current?.render({ settle: true });
     });
     tabsEl.addEventListener('click', (event) => {
       const tab = event.target instanceof Element ? event.target.closest('[role="tab"]') : null;
