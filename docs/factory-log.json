@@ -1531,5 +1531,39 @@
     "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; koala: a sample of 2000 different ones out of 7680, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
     "taste": "The file name format, set in the ticket. Fixing Qodo's Low note on the docs. Merging on Qodo's review of 571bfca, since the merge of main only added README lines. Redeploying the Checkly check",
     "post": null
+  },
+  {
+    "pr": 144,
+    "url": "https://github.com/CamDuncalfe/agent-pfp/pull/144",
+    "mergedAt": "2026-12-01T22:24:39Z",
+    "merge": "d6ce2336faca6865e639a8be4b542bf4f0a2aeca",
+    "tickets": [
+      94
+    ],
+    "day": 21,
+    "review": "findings",
+    "caught": [
+      {
+        "severity": "Medium",
+        "title": "Timeout revert would pass tests",
+        "fixedIn": "b0ae5ab6db54de424d49f5494a324865ccdf9117"
+      }
+    ],
+    "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; koala: a sample of 2000 different ones out of 7680, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
+    "taste": "The three limits, set from how long the last runs and CI took. Merging",
+    "post": null
+  },
+  {
+    "pr": 146,
+    "url": "https://github.com/CamDuncalfe/agent-pfp/pull/146",
+    "mergedAt": "2026-12-02T04:37:41Z",
+    "merge": "6941f2b1150f6ea551b3fea08895a220aeddc368",
+    "tickets": [],
+    "day": 21,
+    "review": "nothing",
+    "caught": [],
+    "renderCheck": "alien: a sample of 2000 different ones out of 648000, 0 failed; bear: a sample of 2000 different ones out of 51840, 0 failed; fox: a sample of 2000 different ones out of 17280, 0 failed; cat: a sample of 2000 different ones out of 648000, 0 failed; raccoon: a sample of 2000 different ones out of 16800, 0 failed; koala: a sample of 2000 different ones out of 7680, 0 failed; duck: a sample of 2000 different ones out of 23520, 0 failed; penguin: a sample of 2000 different ones out of 40320, 0 failed; owl: a sample of 2000 different ones out of 2880, 0 failed; rabbit: a sample of 2000 different ones out of 21600, 0 failed; skeleton: a sample of 2000 different ones out of 43740, 0 failed; cyclops: a sample of 2000 different ones out of 42240, 0 failed; fixture-shapes: all 48, 0 failed; fixture-blocks: all 24, 0 failed; Render check passed",
+    "taste": "Cam's exception for the plain background colour in rule 4. Putting the rule change in a pull request by itself, as Qodo's review of #145 asked. Merging",
+    "post": null
   }
 ]
