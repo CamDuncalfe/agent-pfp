@@ -539,7 +539,7 @@ test('a click on a tile redraws the preview with a settle, and a lock, the Circl
   assert.match(change, /else current\?\.render\(\{ settle: true \}\);/);
   // The render reads the picked tiles and writes the preview.
   assert.match(js, /const selection = readSelection\(manifest\);\n\s*showPicks\(manifest, selection\);/);
-  assert.match(js, /selection\[group\.id\] = pageChoice\(group, picked\?\.value\);/);
+  assert.match(js, /let value = pickedValue\(group\);[\s\S]*?selection\[group\.id\] = pageChoice\(group, value\);/);
   assert.match(js, /if \(settle\) replay\(stageCardEl, 'settle'\);/);
   // The form never submits.
   assert.match(js, /controlsEl\.addEventListener\('submit', \(event\) => event\.preventDefault\(\)\);/);
@@ -547,7 +547,8 @@ test('a click on a tile redraws the preview with a settle, and a lock, the Circl
 
 test('the preview and the download draw every picked layer, and only the thumbnails leave out the groups drawn over', async () => {
   const js = await read('builder.js');
-  assert.match(js, /const rasters = await Promise\.all\(layers\.map\(\(\{ option \}\) => layerCache\.get\(option\.src\)\)\);/);
+  // Each picked layer, with a plain background colour as one more full-canvas layer (test/background-colour.test.js).
+  assert.match(js, /const rasters = await Promise\.all\(\n\s*layers\.map\(\(layer\) => \('colour' in layer \? colourLayer\(width, height, layer\.colour\) : layerCache\.get\(layer\.option\.src\)\)\),\n\s*\);/);
   assert.match(
     js,
     /const picture = compositeLayers\(width, height, rasters\);\n\s*putPicture\(previewEl, picture\);\n(?:\s*\/\/.*\n)?\s*putPicture\(miniCanvasEl, picture\);\n\s*miniHasPicture = true;\n\s*updateMiniPreview\(\);\n\s*setFinished\(picture, selection\);/,
@@ -635,7 +636,7 @@ test('a trait tab\'s thumbnails are asked for the first time it opens, and after
   assert.match(js, /current = \{ manifest, render, openGroup \};\n[^\n]*\n\s*openGroup\(groupOfTab\(manifest, tab\)\);\n\s*await render\(\);/);
   // The render waits for the preview's own layers, then asks for the thumbnails.
   const render = /async function render\(\{ settle = false \} = \{\}\) \{([\s\S]*?)\n {2}\}/.exec(js)[1];
-  const layers = render.indexOf('await Promise.all(layers.map(');
+  const layers = render.indexOf('await Promise.all(');
   assert.ok(layers !== -1 && layers < render.indexOf('requestThumbnails(selection);'));
   // A tab opened while a render loads waits for that render, which asks for its thumbnails.
   assert.match(render, /setFinished\(null\);\n[^\n]*\n\s*drawn = null;/);
@@ -669,12 +670,12 @@ test('Lock sits in the heading row of its group, Randomize keeps the locked grou
   // Randomize keeps the locked groups, then checks the tile of each choice, sparkles and redraws.
   assert.match(
     js,
-    /writeSelection\(manifest, randomizeUnlocked\(manifest, readSelection\(manifest\), locks\)\);\n\s*replay\(sparklesEl, 'go'\);\n\s*current\.render\(\{ settle: true \}\);/,
+    /writeSelection\(manifest, randomizeUnlocked\(manifest, readSelection\(manifest\), locks\)\);\n[^\n]*\n\s*if \(colour !== null && randomizeKeepsColour\(locks\)\) checkColourTile\(\);\n\s*replay\(sparklesEl, 'go'\);\n\s*current\.render\(\{ settle: true \}\);/,
   );
   assert.match(js, /for \(const input of tileInputs\(group\)\) input\.checked = input\.value === value;/);
   // Reset takes its picks and its locks from src/builder-layout.js.
   assert.match(js, /const \{ selection, locks \} = resetState\(manifest\);\n\s*writeSelection\(manifest, selection\);\n\s*writeLocks\(manifest, locks\);/);
-  assert.match(js, /resetEl\.disabled = !canReset\(manifest, readSelection\(manifest\), locks\);/);
+  assert.match(js, /resetEl\.disabled = !canReset\(manifest, readSelection\(manifest\), locks, readColour\(manifest\)\);/);
   assert.match(js, /randomizeEl\.disabled = !canRandomize\(manifest, locks\);/);
 });
 
@@ -769,7 +770,7 @@ test('Reset hands the focus to Randomize when it turns itself off, and the decis
   // Whether Reset has the focus is read before the render turns it off, and the buttons after.
   assert.match(reset, /const resetHadFocus = document\.activeElement === resetEl;[\s\S]*current\.render\(\{ settle: true \}\);\n\s*const target = focusAfterReset\(\{ resetHadFocus, resetDisabled: resetEl\.disabled, randomizeDisabled: randomizeEl\.disabled \}\);\n\s*if \(target === 'randomize'\) randomizeEl\.focus\(\);/);
   // render turns Reset off in its first step, before it waits for a layer.
-  assert.match(js, /const selection = readSelection\(manifest\);\n\s*showPicks\(manifest, selection\);\n\s*updateButtons\(\);\n\s*showPicksInAddress\(manifest, selection\);\n\s*const layers = resolveSelection\(manifest, selection\);\n\s*const rasters = await/);
+  assert.match(js, /const selection = readSelection\(manifest\);\n\s*showPicks\(manifest, selection\);\n\s*updateButtons\(\);\n\s*showPicksInAddress\(manifest, selection\);\n[^\n]*\n\s*const layers = pictureLayers\(manifest, selection, readColour\(manifest\)\);\n\s*const \{ width, height \} = manifest\.canvas;\n\s*const rasters = await/);
 });
 
 /** The page's footer element, its markup and where it starts and ends in the page. */

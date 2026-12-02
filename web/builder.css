@@ -503,6 +503,46 @@ label.swatch .thumb {
   height: 100%;
 }
 
+/* The plain colour tile is filled with the colour input's colour (src/background-colour.js). */
+label.swatch .colour-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The colour input under the plain colour tile: a round swatch with a dashed edge, which opens the browser's picker. */
+.colour-input {
+  flex: none;
+  width: var(--swatch);
+  height: var(--swatch);
+  padding: 0;
+  border: 2px dashed var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.colour-input::-webkit-color-swatch-wrapper {
+  padding: 3px;
+}
+
+.colour-input::-webkit-color-swatch {
+  border: none;
+  border-radius: 50%;
+}
+
+.colour-input::-moz-color-swatch {
+  border: none;
+  border-radius: 50%;
+}
+
+.colour-input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
 /* The picked swatch gets a ring in the page's colour and one in ink, so it doesn't show by colour alone. */
 label.swatch:has(input:checked) {
   box-shadow:

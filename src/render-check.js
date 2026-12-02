@@ -23,7 +23,8 @@
 import { validateManifest, resolveSelection, groupChoices, EDGES } from './manifest.js';
 import { compositeLayers, isRaster } from './composite.js';
 import { countCombinations, walkCombinations, sampleCombinations } from './combinations.js';
-import { defaultSelection } from './builder-layout.js';
+import { SWATCH_GROUP_ID, defaultSelection, swatchGroup } from './builder-layout.js';
+import { colourLayer, pictureLayers } from './background-colour.js';
 import { planDownload, pictureToSave, sizesFor } from './download.js';
 
 export const DEFAULT_OPTIONS = Object.freeze({
@@ -345,6 +346,47 @@ export function checkPicture(manifest, picture, selection) {
   return issues;
 }
 
+/** The plain background colour the check draws. The colour is opaque and covers the canvas, so any one stands for all. */
+export const CHECK_COLOUR = '#000000';
+
+/**
+ * Draw a combination with the plain background colour, the way the builder
+ * page draws it (pictureLayers, colourLayer, compositeLayers), and run
+ * checkPicture on it: the finished picture and each file Download can save.
+ * The colour takes the place of the background's layer, so two combinations
+ * that differ only in their background give one picture, and the second
+ * one is skipped. Each issue names the colour.
+ * @param {import('./manifest.js').Manifest} manifest a valid manifest
+ * @param {import('./manifest.js').Selection} selection
+ * @param {Map<string, { raster: import('./composite.js').Raster }>} usable the layers that loaded at canvas size
+ * @param {Set<string>} seen the combinations, less their background, drawn already; this adds to it
+ * @returns {Issue[] | null} null when the picture was drawn already or has a layer that can't be drawn
+ */
+export function checkColourPicture(manifest, selection, usable, seen) {
+  const key = JSON.stringify(manifest.groups.map((group) => (group.id === SWATCH_GROUP_ID ? null : selection[group.id] ?? null)));
+  if (seen.has(key)) return null;
+  seen.add(key);
+  const { width, height } = manifest.canvas;
+  const layers = pictureLayers(manifest, selection, CHECK_COLOUR);
+  const rasters = [];
+  for (const layer of layers) {
+    if ('colour' in layer) {
+      rasters.push(colourLayer(width, height, layer.colour));
+      continue;
+    }
+    const loaded = usable.get(layerKey(layer.group.id, layer.option.id));
+    // A layer that is missing or the wrong size is reported already.
+    if (!loaded) return null;
+    rasters.push(loaded.raster);
+  }
+  const picture = compositeLayers(width, height, rasters);
+  return checkPicture(manifest, picture, selection).map((issue) => ({
+    ...issue,
+    colour: CHECK_COLOUR,
+    message: `${issue.message}, with the plain background colour ${CHECK_COLOUR}`,
+  }));
+}
+
 /**
  * Run the render check on one style.
  *
@@ -364,6 +406,7 @@ export async function checkManifest(manifest, loadLayer, options = {}) {
     layers: 0,
     pairs: 0,
     combinations: { total: 0, checked: 0, failed: 0, exhaustive: true },
+    colourPictures: 0,
     downloads: [],
     issues,
   };
@@ -470,6 +513,10 @@ export async function checkManifest(manifest, loadLayer, options = {}) {
   const selections = exhaustive
     ? walkCombinations(manifest)
     : sampleCombinations(manifest, settings.maxCombinations, settings.seed);
+  // The builder offers a plain background colour next to the background swatches (src/background-colour.js).
+  const offersColour = swatchGroup(manifest) !== null;
+  /** The combinations, less their background, whose plain colour picture was drawn. */
+  const colourSeen = new Set();
   for (const selection of selections) {
     report.combinations.checked += 1;
     const layers = resolveSelection(manifest, selection);
@@ -495,6 +542,18 @@ export async function checkManifest(manifest, loadLayer, options = {}) {
       if (pictureIssues.length > 0) {
         failed = true;
         issues.push(...pictureIssues);
+      }
+    }
+    // The same combination with a plain background colour, drawn the way the builder page draws it. The colour
+    // takes the background's place, so combinations that differ only in their background give one picture.
+    if (offersColour) {
+      const colourIssues = checkColourPicture(manifest, selection, usable, colourSeen);
+      if (colourIssues !== null) {
+        report.colourPictures += 1;
+        if (colourIssues.length > 0) {
+          failed = true;
+          issues.push(...colourIssues);
+        }
       }
     }
     if (failed) report.combinations.failed += 1;

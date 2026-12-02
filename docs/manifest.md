@@ -19,7 +19,7 @@ A style is a folder that holds one `manifest.json` and the layer images it names
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `id` | string | Unique id, same character rules as `style`. The builder shows the options of the group with the id `background` as swatches next to the preview, and every other group as a tab. |
+| `id` | string | Unique id, same character rules as `style`. The builder shows the options of the group with the id `background` as swatches next to the preview, with a plain colour the user can pick in place of them, and every other group as a tab. |
 | `label` | string | Name of the group's tab and the heading above its thumbnails. A screen reader reads it for the background swatches. |
 | `optional` | boolean, optional | When `true`, the user can leave the group empty. |
 | `base` | boolean, optional | When `true`, any group drawn later may cover this one. Backgrounds and bodies are base groups. |
@@ -34,7 +34,7 @@ The builder uses `over` for its thumbnails too. A thumbnail of a group's option 
 
 ## Download names
 
-Download names a file `agent-pfp-<style id>-<picks>.png`. The picks are the ids of the picked options, joined by hyphens in the order the address lists the groups. A None pick and a group with one choice add nothing. The GitHub size adds `-500`. `validateManifest` rejects a style when two different pictures of it, at the sizes it offers, would get the same file name, and only then. So a style that is valid gives each picture a name of its own. Some ways that can happen:
+Download names a file `agent-pfp-<style id>-<picks>.png`. The picks are the ids of the picked options, joined by hyphens in the order the address lists the groups. A None pick and a group with one choice add nothing. The GitHub size adds `-500`. `validateManifest` rejects a style when two different pictures of it, at the sizes it offers, would get the same file name, and only then. So a style that is valid gives each picture of its own layers a name of its own. A picture with a plain background colour, which the builder draws in place of the background's layer, takes the name of the same picture with the background picked before the colour. Some ways that can happen:
 
 - Two optional groups that each have an option with the same id. The first one alone and the second one alone give the same name.
 - Option ids that read two ways once they are joined, like `red` and `red-cap` in one group and `cap-blue` and `blue` in the next. `red` + `cap-blue` and `red-cap` + `blue` both give `red-cap-blue`.
