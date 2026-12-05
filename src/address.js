@@ -75,9 +75,8 @@ export function addressWithPicks(href, styleId, manifest, selection) {
 
 /**
  * The selection a query string asks for. A group the address leaves out,
- * or names a choice for that the group doesn't have, gets the choice the
- * page opens with: the group's first tile, which is None for an optional
- * group. The other groups keep their picks. A parameter that names no group
+ * or names a choice for that the group doesn't have, gets the group's
+ * first tile, which is None for an optional group. The other groups keep their picks. A parameter that names no group
  * of the style is ignored.
  * @param {Manifest} manifest
  * @param {string} search the query string, with or without "?"

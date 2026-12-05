@@ -144,8 +144,8 @@ export function defaultSelection(manifest) {
 }
 
 /**
- * What Reset puts on the page: the choices the page opens with, and each
- * Lock off.
+ * What Reset puts on the page: each group's first tile (defaultSelection),
+ * and each Lock off.
  * @param {Manifest} manifest
  * @returns {{ selection: Selection, locks: Record<string, boolean> }}
  */
@@ -154,9 +154,9 @@ export function resetState(manifest) {
 }
 
 /**
- * Whether Reset would change anything: a group has another choice than the
- * one the page opens with, a Lock is on or a plain background colour is
- * drawn (src/background-colour.js).
+ * Whether Reset would change anything: a group has another choice than its
+ * first tile, a Lock is on or a plain background colour is drawn
+ * (src/background-colour.js).
  * @param {Manifest} manifest
  * @param {Selection} selection
  * @param {Record<string, boolean>} locks
