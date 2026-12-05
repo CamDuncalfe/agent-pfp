@@ -88,7 +88,7 @@ export const CARD_PICKS = Object.freeze([
   {
     style: 'duck',
     selection: { background: 'pink', clothes: 'striped-tee', eyes: 'default', eyewear: 'heart-shades', headwear: 'party-hat' },
-    rect: { x: 150, y: 35, width: 780 },
+    rect: { x: 220, y: 35, width: 780 },
   },
   {
     style: 'rabbit',
