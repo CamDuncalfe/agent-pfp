@@ -42,7 +42,7 @@ The fixture styles are test data, so the builder doesn't offer them. [`fixtures/
 
 ## Tile pictures
 
-A style's tile in the Character tab shows the picture the style opens with: its first tile in each group, cut to the middle square of the canvas and scaled down to 240 px a side when it is bigger. So the page doesn't load each style's layers to draw it, that picture is a file in the style's folder.
+A style's tile in the Character tab shows the picture the style opens with as the first style on the page: its first tile in each group, cut to the middle square of the canvas and scaled down to 240 px a side when it is bigger. A style picked after another one keeps that one's background, as the README describes, and its tile still shows its first one. So the page doesn't load each style's layers to draw it, that picture is a file in the style's folder.
 
 ```sh
 npm run tiles                               # each style in styles/index.json that names a tile

@@ -18,11 +18,17 @@
  * picked before (selectionBackground), so the address, the thumbnails and
  * the file name read a real option.
  *
+ * The background stays when the user opens another style. The page hands
+ * what the style on screen shows to backgroundToCarry before it clears it,
+ * and asks carriedBackground what the next style opens with: the same
+ * background when that style has one with the same id, the same colour in
+ * the input, and the plain colour tile checked when it was.
+ *
  * This module has no Node or browser dependencies.
  */
 import { createRaster } from './composite.js';
 import { resolveSelection } from './manifest.js';
-import { SWATCH_GROUP_ID } from './builder-layout.js';
+import { SWATCH_GROUP_ID, swatchGroup } from './builder-layout.js';
 
 /** The radio value of the plain colour tile. An option id has no colon, so no option has it. */
 export const COLOUR_VALUE = 'colour:plain';
@@ -134,4 +140,51 @@ export function pictureLayers(manifest, selection, colour) {
  */
 export function randomizeKeepsColour(locks) {
   return locks[SWATCH_GROUP_ID] === true;
+}
+
+/**
+ * The background a style on screen hands to the next style the user opens.
+ * @typedef {object} CarriedBackground
+ * @property {string | undefined} background the id of the style background the selection holds
+ * @property {string} colour the colour input's colour, `#rrggbb`
+ * @property {boolean} colourOn whether the plain colour tile is checked
+ */
+
+/**
+ * What to carry from the style on screen: the background the selection
+ * holds, the colour input's colour and whether the picture draws it. An
+ * input value that isn't a colour carries the input's first colour.
+ * @param {string | undefined} pickedValue the value of the background's checked tile
+ * @param {string | undefined} before the background value picked before the colour
+ * @param {unknown} inputValue the colour input's value
+ * @returns {CarriedBackground}
+ */
+export function backgroundToCarry(pickedValue, before, inputValue) {
+  const colour = parseColour(inputValue) ? /** @type {string} */ (inputValue).toLowerCase() : START_COLOUR;
+  return {
+    background: selectionBackground(pickedValue, before),
+    colour,
+    colourOn: pickedValue === COLOUR_VALUE && parseColour(inputValue) !== null,
+  };
+}
+
+/**
+ * What a style opens with after another one. `background` is the id of the
+ * style background to check, or undefined to leave the style's first one:
+ * a style that has no background with the carried id keeps its own. The
+ * colour and the plain colour tile carry over as they were. A style with
+ * no swatches, or nothing carried, opens the way a first style does.
+ * @param {import('./manifest.js').Manifest} manifest the style that opens
+ * @param {CarriedBackground | null} carried from backgroundToCarry, or null when no style was on screen before
+ * @returns {CarriedBackground}
+ */
+export function carriedBackground(manifest, carried) {
+  const group = swatchGroup(manifest);
+  if (!group || !carried) return { background: undefined, colour: START_COLOUR, colourOn: false };
+  const has = group.options.some((option) => option.id === carried.background);
+  return {
+    background: has ? carried.background : undefined,
+    colour: parseColour(carried.colour) ? carried.colour.toLowerCase() : START_COLOUR,
+    colourOn: carried.colourOn === true && parseColour(carried.colour) !== null,
+  };
 }

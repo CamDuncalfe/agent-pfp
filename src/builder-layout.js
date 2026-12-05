@@ -10,7 +10,9 @@
  *   and turns each Lock off (resetState). That turns a plain background
  *   colour off too, because the first tile is one of the style's own.
  * - Each style is a tile in the Character tab, the first tab of the panel,
- *   showing the picture the style opens with (basePicture). For a style
+ *   showing the picture the style opens with (basePicture). A style picked
+ *   after another one keeps that one's background (carriedBackground in
+ *   src/background-colour.js), and its tile still shows its first. For a style
  *   whose index entry names a `tile`, bin/make-tiles.js draws that picture
  *   ahead of time and the page shows the file. Which tab
  *   opens with a style is tabToOpen, and after a style that failed to load
