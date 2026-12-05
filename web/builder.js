@@ -47,6 +47,8 @@ import {
   COLOUR_TILE_LABEL,
   COLOUR_VALUE,
   START_COLOUR,
+  backgroundToCarry,
+  carriedBackground,
   colourLayer,
   nextBackgroundBefore,
   parseColour,
@@ -330,10 +332,18 @@ function tileInputs(group) {
 /**
  * The background value picked before the plain colour tile, which the
  * selection keeps while the colour is on (selectionBackground in
- * src/background-colour.js). Each new style starts it again.
+ * src/background-colour.js). Each new style starts it again, from the
+ * background it keeps from the style before (openWithBackground).
  * @type {string | undefined}
  */
 let backgroundBefore;
+
+/**
+ * The background of the last style on screen that had swatches, for the
+ * next style to open with. Null until a style has been on screen.
+ * @type {import('../src/background-colour.js').CarriedBackground | null}
+ */
+let carried = null;
 
 /** The value of a group's checked tile, or undefined when none is checked. */
 function pickedValue(group) {
@@ -380,6 +390,38 @@ function checkColourTile() {
   if (tile) tile.checked = true;
 }
 
+/**
+ * Keep the background of the style on screen for the next one, before its
+ * controls are cleared. backgroundToCarry in src/background-colour.js says
+ * what is kept. A style with no swatches leaves the one kept before.
+ */
+function rememberBackground(manifest) {
+  const group = swatchGroup(manifest);
+  const input = colourInput();
+  if (!group || !input) return;
+  carried = backgroundToCarry(pickedValue(group), backgroundBefore, input.value);
+}
+
+/**
+ * Open a style on the background of the style before it. carriedBackground
+ * in src/background-colour.js decides it: the same swatch when this style
+ * has one with that id, the same colour in the colour input, and the plain
+ * colour tile checked when it was.
+ */
+function openWithBackground(manifest) {
+  const group = swatchGroup(manifest);
+  const input = colourInput();
+  if (!group || !input) return;
+  const { background, colour, colourOn } = carriedBackground(manifest, carried);
+  input.value = colour;
+  showColour();
+  if (background !== undefined) {
+    for (const tile of tileInputs(group)) tile.checked = tile.value === background;
+  }
+  backgroundBefore = nextBackgroundBefore(undefined, background);
+  if (colourOn) checkColourTile();
+}
+
 /** Check the tile of each group's choice in `selection`, so the tiles match the preview. */
 function writeSelection(manifest, selection) {
   for (const group of manifest.groups) {
@@ -409,8 +451,8 @@ function writeLocks(manifest, locks) {
 
 /**
  * Randomize is off while no style is on screen and while each group with a
- * Lock is locked. Reset is off while the picks and the locks are the ones
- * the style opens with.
+ * Lock is locked. Reset is off while each pick is its group's first tile,
+ * no Lock is on and no plain colour is drawn.
  */
 function updateButtons() {
   if (!current) {
@@ -1137,6 +1179,8 @@ function createSwitcher(styleCount, linked) {
   const picks = createLinkedPicks(linked);
   return createStyleSwitcher({
     clear(entry) {
+      // The style on screen hands its background to the next one before its swatches go.
+      if (current) rememberBackground(current.manifest);
       clearStyle();
       showCharacterPick(characterPick(entry, false));
       // The address keeps its picks while their style loads, so a reload then still opens the same picture.
@@ -1160,6 +1204,8 @@ function createSwitcher(styleCount, linked) {
       // A link opens on its picture. src/address.js reads the picks and falls back for one the style doesn't have.
       const linkedSelection = picks.take(manifest);
       if (linkedSelection) writeSelection(manifest, linkedSelection);
+      // A style picked in the Character tab keeps the background of the one before. A link opens on its own picks.
+      else openWithBackground(manifest);
       // Which tab opens is tabToOpen in src/builder-layout.js. styleCount is the styles that can be picked:
       // a coming-soon tile is not one.
       const tab = tabToOpen({ styleCount, firstStyle: !shownBefore, tabCount: tabsEl.children.length });
@@ -1179,7 +1225,7 @@ function createSwitcher(styleCount, linked) {
       // No tile is the pick now, so a click or Space on the failed one picks it and opens it once more.
       showCharacterPick(characterPick(entry, true));
       setStatus(`Could not open ${entry.name}. ${reason(error)}`, true);
-      // Opened again, the style starts on its first tiles, and the address drops the link's picks for it.
+      // Opened again, the style opens without the link's picks, and the address drops them for it.
       if (picks.fail(entry.id)) showStyleInAddress(entry.id);
     },
   });

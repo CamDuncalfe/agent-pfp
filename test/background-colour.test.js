@@ -7,6 +7,8 @@ import {
   COLOUR_INPUT_NAME,
   COLOUR_VALUE,
   START_COLOUR,
+  backgroundToCarry,
+  carriedBackground,
   colourLayer,
   nextBackgroundBefore,
   parseColour,
@@ -220,4 +222,100 @@ test('Randomize keeps the colour only while the background is locked', () => {
   assert.equal(randomizeKeepsColour({ background: true }), true);
   assert.equal(randomizeKeepsColour({ background: false }), false);
   assert.equal(randomizeKeepsColour({}), false);
+});
+
+test('a style hands on the background its selection holds, the colour and whether the colour is on', () => {
+  // One of the style's backgrounds is picked: it is carried, with the colour input's colour, and the colour is off.
+  assert.deepEqual(backgroundToCarry('blue', undefined, '#000000'), { background: 'blue', colour: '#000000', colourOn: false });
+  assert.deepEqual(backgroundToCarry('blue', 'grey', '#FF8800'), { background: 'blue', colour: '#ff8800', colourOn: false });
+  // The plain colour tile is checked: the colour is on, and the background picked before it is carried under it.
+  assert.deepEqual(backgroundToCarry(COLOUR_VALUE, 'grey', '#ff8800'), { background: 'grey', colour: '#ff8800', colourOn: true });
+  assert.deepEqual(backgroundToCarry(COLOUR_VALUE, undefined, '#000000'), { background: undefined, colour: '#000000', colourOn: true });
+  // An input value that isn't a colour carries the input's first colour, and draws none.
+  assert.deepEqual(backgroundToCarry(COLOUR_VALUE, 'grey', 'red'), { background: 'grey', colour: START_COLOUR, colourOn: false });
+  assert.deepEqual(backgroundToCarry(undefined, undefined, undefined), { background: undefined, colour: START_COLOUR, colourOn: false });
+});
+
+test('the next style opens on the same background when it has one with that id', async () => {
+  const manifest = await shapes();
+  // The shapes fixture has the backgrounds grey and blue.
+  assert.deepEqual(carriedBackground(manifest, { background: 'blue', colour: '#000000', colourOn: false }), {
+    background: 'blue',
+    colour: '#000000',
+    colourOn: false,
+  });
+  // A style with no background of that id opens on its own first one, and the colour still carries.
+  assert.deepEqual(carriedBackground(manifest, { background: 'tomato', colour: '#ff8800', colourOn: false }), {
+    background: 'grey',
+    colour: '#ff8800',
+    colourOn: false,
+  });
+  // The first style on the page has nothing carried and opens the way it always did.
+  assert.deepEqual(carriedBackground(manifest, null), { background: undefined, colour: START_COLOUR, colourOn: false });
+});
+
+test('a plain colour stays on in the next style, over the background picked before it', async () => {
+  const manifest = await shapes();
+  const carried = backgroundToCarry(COLOUR_VALUE, 'blue', '#ff8800');
+  const opened = carriedBackground(manifest, carried);
+  assert.deepEqual(opened, { background: 'blue', colour: '#ff8800', colourOn: true });
+  // The page remembers the carried background, so the selection under the colour reads it.
+  const before = nextBackgroundBefore(undefined, opened.background);
+  assert.equal(selectionBackground(COLOUR_VALUE, before), 'blue');
+  // The picture of the next style draws the colour in place of that background.
+  const selection = { ...SELECTION, background: 'blue' };
+  const picture = await draw(manifest, selection, pickedColour(COLOUR_VALUE, opened.colour));
+  const { empty } = await layerPixels('layers/body/round.png');
+  assert.ok(empty.length > 0);
+  // The corner is outside every layer but the background's, so it shows the colour and not the blue layer.
+  assert.deepEqual(pixel(picture, 0, 0), [255, 136, 0, 255]);
+  assert.notDeepEqual(pixel(await draw(manifest, selection, null), 0, 0), [255, 136, 0, 255]);
+});
+
+test("a plain colour carried to a style without the background under it sits on that style's first background", async () => {
+  const manifest = await shapes();
+  // The background under the colour, or none at all, is not one of this style's: the shapes fixture has grey and blue.
+  for (const carried of [backgroundToCarry(COLOUR_VALUE, 'tomato', '#ff8800'), backgroundToCarry(COLOUR_VALUE, undefined, '#ff8800')]) {
+    const opened = carriedBackground(manifest, carried);
+    assert.deepEqual(opened, { background: 'grey', colour: '#ff8800', colourOn: true });
+    // The page goes on the way it does for a carried background: the selection under the colour reads a real option,
+    // and the picture draws the colour in its place.
+    const background = selectionBackground(COLOUR_VALUE, nextBackgroundBefore(undefined, opened.background));
+    assert.equal(background, 'grey');
+    const selection = { ...SELECTION, background };
+    const layers = pictureLayers(manifest, selection, pickedColour(COLOUR_VALUE, opened.colour));
+    assert.deepEqual(layers[0], { colour: '#ff8800' });
+    assert.ok(!layers.some(({ group }) => group?.id === 'background'));
+    assert.deepEqual(pixel(await draw(manifest, selection, pickedColour(COLOUR_VALUE, opened.colour)), 0, 0), [255, 136, 0, 255]);
+  }
+});
+
+test('a style with no swatches, or a carried value that is not a colour, opens the way a first style does', async () => {
+  const manifest = await shapes();
+  const first = { background: undefined, colour: START_COLOUR, colourOn: false };
+  // One background is nothing to pick, so the style has no swatches and no colour input.
+  const single = {
+    ...manifest,
+    groups: manifest.groups.map((group) => (group.id === 'background' ? { ...group, options: group.options.slice(0, 1) } : group)),
+  };
+  assert.deepEqual(carriedBackground(single, { background: 'grey', colour: '#ff8800', colourOn: true }), first);
+  const none = { ...manifest, groups: manifest.groups.filter((group) => group.id !== 'background') };
+  assert.deepEqual(carriedBackground(none, { background: 'grey', colour: '#ff8800', colourOn: true }), first);
+  assert.deepEqual(carriedBackground(manifest, { background: 'grey', colour: 'red', colourOn: true }), {
+    background: 'grey',
+    colour: START_COLOUR,
+    colourOn: false,
+  });
+});
+
+test('the page hands the background to the next style through src/, and a link opens on its own picks', async () => {
+  const js = await read('builder.js');
+  // The style on screen is read before its swatches are cleared.
+  assert.match(js, /if \(current\) rememberBackground\(current\.manifest\);\n\s*clearStyle\(\);/);
+  assert.match(js, /carried = backgroundToCarry\(pickedValue\(group\), backgroundBefore, input\.value\);/);
+  // The next style asks src/ what it opens with, and the remembered background comes from src/ too.
+  assert.match(js, /const \{ background, colour, colourOn \} = carriedBackground\(manifest, carried\);/);
+  assert.match(js, /backgroundBefore = nextBackgroundBefore\(undefined, background\);/);
+  // The picks of a link win over the carried background.
+  assert.match(js, /if \(linkedSelection\) writeSelection\(manifest, linkedSelection\);\n\s*\/\/[^\n]*\n\s*else openWithBackground\(manifest\);/);
 });

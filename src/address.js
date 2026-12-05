@@ -75,9 +75,8 @@ export function addressWithPicks(href, styleId, manifest, selection) {
 
 /**
  * The selection a query string asks for. A group the address leaves out,
- * or names a choice for that the group doesn't have, gets the choice the
- * page opens with: the group's first tile, which is None for an optional
- * group. The other groups keep their picks. A parameter that names no group
+ * or names a choice for that the group doesn't have, gets the group's
+ * first tile, which is None for an optional group. The other groups keep their picks. A parameter that names no group
  * of the style is ignored.
  * @param {Manifest} manifest
  * @param {string} search the query string, with or without "?"
@@ -146,7 +145,7 @@ export function createLinkedPicks(linked) {
     },
     /**
      * The style is loaded. Returns the selection the link asks for, once, or
-     * null when the style opens on its first tiles.
+     * null when the style opens without a link's picks.
      * @param {Manifest} manifest
      * @returns {Selection | null}
      */
@@ -156,8 +155,8 @@ export function createLinkedPicks(linked) {
       return selection;
     },
     /**
-     * The style on screen failed to load. Opened again, it starts on its
-     * first tiles. Returns whether the address still has the link's picks
+     * The style on screen failed to load. Opened again, it opens without
+     * the link's picks. Returns whether the address still has the link's picks
      * for it, which is when it failed before its first render wrote the
      * address. The page then writes the style alone, so a reload doesn't ask
      * for picks the page has dropped. A load another pick has superseded

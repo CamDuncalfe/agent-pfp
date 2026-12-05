@@ -304,7 +304,8 @@ test('the Character tab is the first tab, with one tile per style in the index, 
   // Picking a tile opens its style, and opening a style checks its tile and names it in the panel heading.
   assert.match(js, /const entry = index\.styles\.find\(\(candidate\) => candidate\.id === target\.value\);\n\s*if \(entry\) switcher\.open\(entry\);/);
   // characterPick in src/builder-layout.js says which tile, and one function writes it to the page.
-  assert.match(js, /clear\(entry\) \{\n\s*clearStyle\(\);\n\s*showCharacterPick\(characterPick\(entry, false\)\);/);
+  // Before its controls go, the style on screen hands its background to the next one (src/background-colour.js).
+  assert.match(js, /clear\(entry\) \{\n\s*\/\/ [^\n]*\n\s*if \(current\) rememberBackground\(current\.manifest\);\n\s*clearStyle\(\);\n\s*showCharacterPick\(characterPick\(entry, false\)\);/);
   assert.match(
     js,
     /function showCharacterPick\(\{ id, name \}\) \{\n\s*for \(const input of basesEl\.querySelectorAll\(`input\[name="\$\{BASE_NAME\}"\]`\)\) input\.checked = input\.value === id;\n\s*characterPickEl\.textContent = name;\n\}/,
