@@ -95,10 +95,10 @@
         "right"
       ],
       "zone": {
-        "x": 123,
-        "y": 723,
-        "width": 718,
-        "height": 301
+        "x": 98,
+        "y": 701,
+        "width": 770,
+        "height": 323
       },
       "options": [
         {
@@ -142,10 +142,10 @@
       "id": "eyes",
       "label": "Eyes",
       "zone": {
-        "x": 424,
-        "y": 444,
-        "width": 319,
-        "height": 137
+        "x": 420,
+        "y": 403,
+        "width": 343,
+        "height": 147
       },
       "options": [
         {
@@ -256,10 +256,10 @@
         }
       ],
       "zone": {
-        "x": 131,
-        "y": 136,
-        "width": 714,
-        "height": 343
+        "x": 107,
+        "y": 73,
+        "width": 765,
+        "height": 368
       }
     }
   ]

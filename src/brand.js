@@ -73,12 +73,12 @@ export const CARD_PICKS = Object.freeze([
   {
     style: 'bear',
     selection: { background: 'yellow', clothes: 'hawaiian-shirt', eyes: 'default', eyewear: 'aviators', headwear: 'bucket-hat' },
-    rect: { x: 200, y: 140, width: 700 },
+    rect: { x: 184, y: 93, width: 740 },
   },
   {
     style: 'penguin',
     selection: { background: 'sky', clothes: 'scarf', eyes: 'default', eyewear: 'ski-goggles', headwear: 'beanie' },
-    rect: { x: 115, y: 135, width: 800 },
+    rect: { x: 106, y: 115, width: 820 },
   },
   {
     style: 'fox',
@@ -98,7 +98,7 @@ export const CARD_PICKS = Object.freeze([
   {
     style: 'raccoon',
     selection: { background: 'sage', clothes: 'turtleneck', eyes: 'default', eyewear: 'x-3d-glasses', headwear: 'no-hat' },
-    rect: { x: 140, y: 150, width: 760 },
+    rect: { x: 113, y: 85, width: 820 },
   },
   {
     style: 'cyclops',
