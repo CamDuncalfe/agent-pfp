@@ -127,7 +127,7 @@
       "id": "mouth",
       "label": "Mouth",
       "zone": {
-        "x": 444,
+        "x": 453,
         "y": 554,
         "width": 253,
         "height": 153
@@ -154,7 +154,7 @@
       "id": "eyes",
       "label": "Eyes",
       "zone": {
-        "x": 389,
+        "x": 398,
         "y": 368,
         "width": 333,
         "height": 100
@@ -186,7 +186,7 @@
       "id": "headwear",
       "label": "Headwear",
       "zone": {
-        "x": 222,
+        "x": 231,
         "y": 112,
         "width": 608,
         "height": 229
