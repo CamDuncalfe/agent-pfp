@@ -551,7 +551,7 @@ test('drawThumbnail cuts a small layer of a group with no None tile to the group
   assert.deepEqual(draw('big'), cut(pictureWith('big'), thumbnailSquare(rects['big.png'], manifest.canvas)));
 });
 
-test('on the styles in styles/index.json, only the koala No hat tile is framed differently from main, like his hats', async () => {
+test('on the styles in styles/index.json, only the koala and duck No hat tiles are framed differently from main, like their hats', async () => {
   const index = JSON.parse(await readFile(new URL('../styles/index.json', import.meta.url), 'utf8'));
   assert.equal(index.styles.length, 13);
   const changed = [];
@@ -577,7 +577,8 @@ test('on the styles in styles/index.json, only the koala No hat tile is framed d
     }
     if (entry.id === 'koala') koala = { manifest, boundsOf };
   }
-  assert.deepEqual(changed, ['koala/headwear/no-hat']);
+  // The duck's No hat holds only the tuft on top of his head, so it is framed like the koala's.
+  assert.deepEqual(changed, ['koala/headwear/no-hat', 'duck/headwear/no-hat']);
 
   // The koala's No hat tile is framed by his headwear's box, so its square
   // holds his No hat layer and is as big as each of his hat tiles' squares.
@@ -753,7 +754,7 @@ test('a group drawn over the tile group with no None choice shows its first opti
   assert.deepEqual(draw(tall), draw({ ...selection, headwear: 'cap' }));
 });
 
-test('on the styles in styles/index.json, only the anteater Eyes and Eyewear tiles draw a group over them that the old rule left out', async () => {
+test('on the styles in styles/index.json, only the duck and anteater Eyes and Eyewear tiles draw a group over them that the old rule left out', async () => {
   const index = JSON.parse(await readFile(new URL('../styles/index.json', import.meta.url), 'utf8'));
   const changed = [];
   for (const entry of index.styles) {
@@ -770,13 +771,13 @@ test('on the styles in styles/index.json, only the anteater Eyes and Eyewear til
         if (JSON.stringify(now) !== JSON.stringify(before)) {
           const name = `${entry.id}/${tileGroup.id}`;
           if (!changed.includes(name)) changed.push(name);
-          // The only layer added is his No hat, which holds his ears.
+          // The only layer added is his No hat, which holds the anteater's ears and the duck's tuft.
           assert.deepEqual(now.filter((id) => !before.includes(id)), ['headwear:no-hat'], name);
         }
       }
     }
   }
-  assert.deepEqual(changed, ['anteater/eyes', 'anteater/eyewear']);
+  assert.deepEqual(changed, ['duck/eyes', 'duck/eyewear', 'anteater/eyes', 'anteater/eyewear']);
 });
 
 test('the thumbnail size in web/builder.css is THUMBNAIL_WIDTH', async () => {
