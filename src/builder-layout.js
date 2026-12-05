@@ -6,8 +6,8 @@
  * - The background group's options are swatches in a column on the left of
  *   the preview (swatchGroup).
  * - Each other group with tiles is a tab in one panel (tabGroups).
- * - Reset gives each group the choice the page opens with, its first tile,
- *   and turns each Lock off (resetState). That turns a plain background
+ * - Reset gives each group its first tile and turns each Lock off
+ *   (resetState). That turns a plain background
  *   colour off too, because the first tile is one of the style's own.
  * - Each style is a tile in the Character tab, the first tab of the panel,
  *   showing the picture the style opens with (basePicture). A style picked
@@ -132,9 +132,10 @@ export function tilePictureIsPixelArt(pictureWidth) {
 }
 
 /**
- * The choice each group has when the page opens a style: its first tile,
- * which is None for an optional group, or its one option for a group with
- * one choice.
+ * Each group's first tile, which is None for an optional group, or its one
+ * option for a group with one choice. A style opens on it, except for the
+ * background a style picked after another one keeps from it
+ * (carriedBackground in src/background-colour.js), and Reset goes back to it.
  * @param {Manifest} manifest
  * @returns {Selection}
  */

@@ -451,8 +451,8 @@ function writeLocks(manifest, locks) {
 
 /**
  * Randomize is off while no style is on screen and while each group with a
- * Lock is locked. Reset is off while the picks and the locks are the ones
- * the style opens with.
+ * Lock is locked. Reset is off while each pick is its group's first tile,
+ * no Lock is on and no plain colour is drawn.
  */
 function updateButtons() {
   if (!current) {
@@ -1225,7 +1225,7 @@ function createSwitcher(styleCount, linked) {
       // No tile is the pick now, so a click or Space on the failed one picks it and opens it once more.
       showCharacterPick(characterPick(entry, true));
       setStatus(`Could not open ${entry.name}. ${reason(error)}`, true);
-      // Opened again, the style starts on its first tiles, and the address drops the link's picks for it.
+      // Opened again, the style opens without the link's picks, and the address drops them for it.
       if (picks.fail(entry.id)) showStyleInAddress(entry.id);
     },
   });

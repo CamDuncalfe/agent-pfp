@@ -139,7 +139,7 @@ test('the link\'s style opens on its picks, once', () => {
   const picks = createLinkedPicks(linkedPicks('fixture-shapes', '', linkSearch));
   assert.equal(picks.open('fixture-shapes'), true);
   assert.deepEqual(picks.take(shapes), { ...defaultSelection(shapes), eyes: 'bars' });
-  // Opened again later, the style starts on its first tiles.
+  // Opened again later, the style opens without the link's picks.
   assert.equal(picks.open('fixture-shapes'), false);
   assert.equal(picks.take(shapes), null);
 });
@@ -157,7 +157,7 @@ test('the link\'s style failing before its first render drops the picks, from th
   assert.equal(picks.open('fixture-shapes'), true);
   // The address still has the link's picks, so the page writes the style alone.
   assert.equal(picks.fail('fixture-shapes'), true);
-  // Opened again, the style starts on its first tiles.
+  // Opened again, the style opens without the link's picks.
   assert.equal(picks.open('fixture-shapes'), false);
   assert.equal(picks.take(shapes), null);
   // A second failure finds the address already without the picks.

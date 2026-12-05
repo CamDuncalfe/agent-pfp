@@ -244,9 +244,9 @@ test('the next style opens on the same background when it has one with that id',
     colour: '#000000',
     colourOn: false,
   });
-  // A style with no background of that id keeps its own first one, and the colour still carries.
+  // A style with no background of that id opens on its own first one, and the colour still carries.
   assert.deepEqual(carriedBackground(manifest, { background: 'tomato', colour: '#ff8800', colourOn: false }), {
-    background: undefined,
+    background: 'grey',
     colour: '#ff8800',
     colourOn: false,
   });
@@ -270,12 +270,24 @@ test('a plain colour stays on in the next style, over the background picked befo
   // The corner is outside every layer but the background's, so it shows the colour and not the blue layer.
   assert.deepEqual(pixel(picture, 0, 0), [255, 136, 0, 255]);
   assert.notDeepEqual(pixel(await draw(manifest, selection, null), 0, 0), [255, 136, 0, 255]);
-  // A colour that was on with a style that has no such background still carries.
-  assert.deepEqual(carriedBackground(manifest, backgroundToCarry(COLOUR_VALUE, 'tomato', '#ff8800')), {
-    background: undefined,
-    colour: '#ff8800',
-    colourOn: true,
-  });
+});
+
+test("a plain colour carried to a style without the background under it sits on that style's first background", async () => {
+  const manifest = await shapes();
+  // The background under the colour, or none at all, is not one of this style's: the shapes fixture has grey and blue.
+  for (const carried of [backgroundToCarry(COLOUR_VALUE, 'tomato', '#ff8800'), backgroundToCarry(COLOUR_VALUE, undefined, '#ff8800')]) {
+    const opened = carriedBackground(manifest, carried);
+    assert.deepEqual(opened, { background: 'grey', colour: '#ff8800', colourOn: true });
+    // The page goes on the way it does for a carried background: the selection under the colour reads a real option,
+    // and the picture draws the colour in its place.
+    const background = selectionBackground(COLOUR_VALUE, nextBackgroundBefore(undefined, opened.background));
+    assert.equal(background, 'grey');
+    const selection = { ...SELECTION, background };
+    const layers = pictureLayers(manifest, selection, pickedColour(COLOUR_VALUE, opened.colour));
+    assert.deepEqual(layers[0], { colour: '#ff8800' });
+    assert.ok(!layers.some(({ group }) => group?.id === 'background'));
+    assert.deepEqual(pixel(await draw(manifest, selection, pickedColour(COLOUR_VALUE, opened.colour)), 0, 0), [255, 136, 0, 255]);
+  }
 });
 
 test('a style with no swatches, or a carried value that is not a colour, opens the way a first style does', async () => {

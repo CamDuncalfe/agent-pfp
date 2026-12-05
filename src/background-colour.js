@@ -170,10 +170,12 @@ export function backgroundToCarry(pickedValue, before, inputValue) {
 
 /**
  * What a style opens with after another one. `background` is the id of the
- * style background to check, or undefined to leave the style's first one:
- * a style that has no background with the carried id keeps its own. The
- * colour and the plain colour tile carry over as they were. A style with
- * no swatches, or nothing carried, opens the way a first style does.
+ * style background to check: the carried one when the style has a
+ * background with that id, and the style's first background when it
+ * hasn't, so a plain colour that carries over always sits on one of the
+ * style's own backgrounds. The colour and the plain colour tile carry over
+ * as they were. A style with no swatches, or nothing carried, opens the
+ * way a first style does, with `background` undefined.
  * @param {import('./manifest.js').Manifest} manifest the style that opens
  * @param {CarriedBackground | null} carried from backgroundToCarry, or null when no style was on screen before
  * @returns {CarriedBackground}
@@ -183,7 +185,7 @@ export function carriedBackground(manifest, carried) {
   if (!group || !carried) return { background: undefined, colour: START_COLOUR, colourOn: false };
   const has = group.options.some((option) => option.id === carried.background);
   return {
-    background: has ? carried.background : undefined,
+    background: has ? carried.background : group.options[0].id,
     colour: parseColour(carried.colour) ? carried.colour.toLowerCase() : START_COLOUR,
     colourOn: carried.colourOn === true && parseColour(carried.colour) !== null,
   };
