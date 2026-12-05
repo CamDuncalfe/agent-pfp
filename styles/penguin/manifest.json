@@ -95,10 +95,10 @@
         "right"
       ],
       "zone": {
-        "x": 61,
-        "y": 654,
-        "width": 861,
-        "height": 370
+        "x": 78,
+        "y": 672,
+        "width": 821,
+        "height": 352
       },
       "options": [
         {
@@ -152,10 +152,10 @@
       "id": "eyes",
       "label": "Eyes",
       "zone": {
-        "x": 315,
-        "y": 284,
-        "width": 415,
-        "height": 173
+        "x": 321,
+        "y": 319,
+        "width": 395,
+        "height": 165
       },
       "options": [
         {

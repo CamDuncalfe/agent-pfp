@@ -95,7 +95,7 @@
         "right"
       ],
       "zone": {
-        "x": 4,
+        "x": 28,
         "y": 697,
         "width": 844,
         "height": 327
@@ -122,7 +122,7 @@
       "id": "eyes",
       "label": "Eyes",
       "zone": {
-        "x": 333,
+        "x": 357,
         "y": 284,
         "width": 285,
         "height": 89
@@ -169,7 +169,7 @@
       "id": "headwear",
       "label": "Headwear",
       "zone": {
-        "x": 58,
+        "x": 82,
         "y": 97,
         "width": 789,
         "height": 251
