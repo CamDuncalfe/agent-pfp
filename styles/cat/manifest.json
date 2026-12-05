@@ -321,12 +321,12 @@
     {
       "id": "headwear",
       "label": "Headwear",
-      "optional": true,
-      "over": [
-        "eyes",
-        "eyewear"
-      ],
       "options": [
+        {
+          "id": "no-hat",
+          "label": "No hat",
+          "src": "layers/headwear/no-hat.png"
+        },
         {
           "id": "cap",
           "label": "Cap",
@@ -367,7 +367,13 @@
           "label": "Sweatband",
           "src": "layers/headwear/sweatband.png"
         }
-      ]
+      ],
+      "zone": {
+        "x": 131,
+        "y": 49,
+        "width": 708,
+        "height": 331
+      }
     }
   ]
 }
