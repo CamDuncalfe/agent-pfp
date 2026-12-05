@@ -95,10 +95,10 @@
         "right"
       ],
       "zone": {
-        "x": 139,
-        "y": 762,
-        "width": 715,
-        "height": 262
+        "x": 94,
+        "y": 730,
+        "width": 802,
+        "height": 294
       },
       "options": [
         {
@@ -137,10 +137,10 @@
       "id": "eyes",
       "label": "Eyes",
       "zone": {
-        "x": 325,
-        "y": 443,
-        "width": 464,
-        "height": 182
+        "x": 303,
+        "y": 373,
+        "width": 520,
+        "height": 205
       },
       "options": [
         {
@@ -204,10 +204,10 @@
       "id": "headwear",
       "label": "Headwear",
       "zone": {
-        "x": 146,
-        "y": 247,
-        "width": 751,
-        "height": 241
+        "x": 102,
+        "y": 153,
+        "width": 842,
+        "height": 271
       },
       "options": [
         {
