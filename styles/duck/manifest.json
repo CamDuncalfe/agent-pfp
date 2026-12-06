@@ -209,10 +209,10 @@
       "id": "headwear",
       "label": "Headwear",
       "zone": {
-        "x": 263,
+        "x": 249,
         "y": 52,
-        "width": 637,
-        "height": 321
+        "width": 651,
+        "height": 372
       },
       "over": [
         "eyes",
