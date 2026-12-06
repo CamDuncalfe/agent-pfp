@@ -210,9 +210,9 @@
       "label": "Headwear",
       "zone": {
         "x": 249,
-        "y": 52,
+        "y": 44,
         "width": 651,
-        "height": 372
+        "height": 416
       },
       "over": [
         "eyes",
